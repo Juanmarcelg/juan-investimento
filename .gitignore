@@ -1,0 +1,8 @@
+.env
+dados/
+node_modules/
+registro.txt
+www/
+android/
+assets/
+.claude/settings.local.json

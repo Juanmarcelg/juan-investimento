@@ -1,0 +1,19 @@
+{
+  "name": "financa-jeito-simples",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Finança Jeito Simples — app de finanças pessoais",
+  "scripts": {
+    "start": "node server.js",
+    "icones": "node ferramentas/gerar-icones.js",
+    "www": "node ferramentas/preparar-www.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "3.0.5",
+    "@capacitor/cli": "8.6.2"
+  }
+}

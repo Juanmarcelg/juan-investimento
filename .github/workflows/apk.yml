@@ -1,0 +1,66 @@
+# Monta o APK do Android na nuvem do GitHub a cada envio para a branch main.
+# O APK aparece em "Releases" do repositório e também em "Actions" > última execução > Artifacts.
+name: Gerar APK Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependências
+        run: npm install --no-audit --no-fund
+
+      - name: Gerar ícones e pasta do app
+        run: |
+          node ferramentas/gerar-icones.js
+          node ferramentas/preparar-www.js
+
+      - name: Criar projeto Android
+        run: npx cap add android
+
+      - name: Ícone e tela de abertura do Android
+        run: npx capacitor-assets generate --android --iconBackgroundColor "#0B0A14" --iconBackgroundColorDark "#0B0A14" --splashBackgroundColor "#0B0A14" --splashBackgroundColorDark "#0B0A14"
+
+      - name: Copiar o app para o Android
+        run: npx cap sync android
+
+      - name: Montar o APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Renomear APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk financa-jeito-simples.apk
+
+      - name: Guardar APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: financa-jeito-simples-apk
+          path: financa-jeito-simples.apk
+
+      - name: Publicar em Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: APK versão ${{ github.run_number }}
+          body: Baixe o arquivo financa-jeito-simples.apk no celular Android e instale.
+          files: financa-jeito-simples.apk
