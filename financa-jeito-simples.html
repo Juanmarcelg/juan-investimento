@@ -647,7 +647,9 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </details>
     </div>
     <div class="panel">
-      <h3>Contas a pagar</h3>
+      <div class="panel-head"><h3>Contas a pagar</h3><label class="link" for="impBills" style="cursor:pointer">Importar contas ›</label></div>
+      <input id="impBills" type="file" accept=".json,application/json" hidden>
+      <p class="note" id="billsMsg" aria-live="polite"></p>
       <div class="list" id="bills"></div>
       <details><summary>Adicionar conta a pagar</summary>
         <form class="f" id="billForm">
@@ -883,7 +885,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       <div class="row-btns">
         <button class="small-btn" id="expCsv" type="button">Exportar lançamentos (CSV)</button>
         <button class="small-btn" id="expJson" type="button">Baixar backup</button>
-        <label class="small-btn" for="impJson">Restaurar backup</label>
+        <label class="small-btn" for="impJson">Restaurar backup ou importar contas</label>
         <input id="impJson" type="file" accept=".json,application/json" hidden>
         <button class="small-btn" id="redoOnb" type="button">Refazer meu plano</button>
         <button class="small-btn" id="installBtn" type="button" hidden>Instalar no computador</button>
@@ -1350,7 +1352,7 @@ function render(){
   const bills=[...S.bills].sort((a,b)=>a.date.localeCompare(b.date));
   $("bills").replaceChildren(...(bills.length?bills.map(b=>{
     const pay=el("button","small-btn","Paguei"); pay.type="button"; pay.addEventListener("click",()=>{ const acc=S.accounts[0]; S.tx.unshift({id:uid(),date:todayISO,desc:b.desc,cat:b.cat||"Outros",v:-b.v,acc:acc?acc.id:""}); if(acc) acc.balance-=b.v; S.bills=S.bills.filter(x=>x!==b); commit(); });
-    return itemRow(b.desc,`Vence ${fmtD(b.date)}`,-b.v,[pay,xBtn("Remover "+b.desc,()=>{S.bills=S.bills.filter(x=>x!==b);commit();})],"_bill");
+    return itemRow(b.desc,`Vence ${fmtD(b.date)}`+(b.obs?` · ${b.obs}`:""),-b.v,[pay,xBtn("Remover "+b.desc,()=>{S.bills=S.bills.filter(x=>x!==b);commit();})],"_bill");
   }):[emptyMsg("Nenhuma conta a pagar cadastrada.")]));
   $("reportTitle").textContent = `Relatório de ${mesNome}`;
   $("report").replaceChildren(...[["Entradas",sumV(ins)],["Saídas",-sumV(outs)],["Sobrou",sumV(mt)]].map(([k,v])=>{const d=el("div");d.append(el("span",null,k),el("b",null,brl(v)));return d;}));
@@ -1486,7 +1488,17 @@ $("expCsv").addEventListener("click",()=>{ const q=s=>'"'+String(s).replace(/"/g
   saveFile(`lancamentos-${todayISO}.csv`,"﻿"+rows.join("\n")); });
 $("expJson").addEventListener("click",()=>saveFile(`backup-financa-${todayISO}.json`,JSON.stringify(S,null,1)));
 $("impJson").addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return;
-  try{ const d=JSON.parse(await f.text()); if(!d||!Array.isArray(d.tx)) throw 0; S=migrate(d); commit(); $("bkMsg").textContent="Backup restaurado."; }catch{ $("bkMsg").textContent="Esse arquivo não é um backup deste app."; } });
+  try{ const d=JSON.parse(await f.text()); if(d&&d.tipo==="contas-a-pagar"){ $("bkMsg").textContent=importBills(d); return; } if(!d||!Array.isArray(d.tx)) throw 0; S=migrate(d); commit(); $("bkMsg").textContent="Backup restaurado."; }catch{ $("bkMsg").textContent="Esse arquivo não é um backup deste app."; } });
+// Importar uma lista de contas a pagar (junta com as que já existem, não apaga nada)
+function importBills(d){
+  const list=Array.isArray(d.contas)?d.contas:[]; let n=0, dup=0;
+  list.forEach(c=>{ const v=Math.round((+c.valor||0)*100)/100, date=/^\d{4}-\d{2}-\d{2}$/.test(String(c.vencimento))?String(c.vencimento):todayISO, desc=String(c.descricao||"Conta").slice(0,60);
+    if(!(v>0)) return; if(S.bills.some(b=>b.desc.toLowerCase()===desc.toLowerCase()&&b.date===date&&Math.abs(b.v-v)<0.005)){ dup++; return; }
+    S.bills.push({id:uid(),desc,v,date,cat:CATS.includes(c.categoria)?c.categoria:"Outros",obs:String(c.obs||"").slice(0,200)}); n++; });
+  commit(); return n? `Entraram ${n} conta${n>1?"s":""} em Contas a pagar${dup?` (${dup} já existiam)`:""}. Total: ${brl(list.reduce((a,c)=>a+(+c.valor||0),0))}.` : (dup?"Essas contas já estavam no app.":"Nenhuma conta encontrada no arquivo.");
+}
+$("impBills").addEventListener("change",async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f||!S) return;
+  try{ const d=JSON.parse(await f.text()); if(!d||d.tipo!=="contas-a-pagar") throw 0; $("billsMsg").textContent=importBills(d); }catch{ $("billsMsg").textContent="Esse arquivo não é uma lista de contas deste app."; } });
 
 // ---------- Meu mês em uma história (IA) ----------
 $("storyBtn").addEventListener("click",async ()=>{

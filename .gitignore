@@ -6,3 +6,4 @@ www/
 android/
 assets/
 .claude/settings.local.json
+contas-*.json
