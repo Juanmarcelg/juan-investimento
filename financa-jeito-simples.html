@@ -375,6 +375,37 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 .hw-primary{background:#fff!important;color:#17151F!important;border-radius:999px!important;padding:15px!important;font-size:15px!important}
 .hw-dark{background:rgba(255,255,255,.08)!important;color:#fff!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:999px!important;padding:15px!important;font-size:15px!important}
 .hw-link{color:rgba(255,255,255,.75)!important;align-self:center;margin-top:4px}
+.f button:disabled{opacity:.45;cursor:default}
+/* ---------- Pilha de cartões na tela inicial ---------- */
+.pile{display:flex;flex-direction:column;position:relative}
+.pstrip{height:54px;margin-bottom:-14px;border-radius:18px 18px 0 0;padding:10px 18px 0;display:flex;justify-content:space-between;align-items:flex-start;font:600 12px var(--body);letter-spacing:.06em;cursor:pointer;border:0;width:100%;text-align:left;position:relative;box-shadow:0 -6px 16px -10px rgba(0,0,0,.5);transition:transform .2s}
+.pstrip:hover{transform:translateY(-3px)}
+.pstrip b{font:800 italic 15px var(--display);letter-spacing:.02em}
+.pfront{border-radius:20px;padding:18px 20px;min-height:200px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;cursor:pointer;box-shadow:0 18px 40px -20px rgba(0,0,0,.7)}
+.pfront::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,transparent 60%);pointer-events:none}
+.pfront .top{display:flex;justify-content:space-between;align-items:center;position:relative}
+.pfront .top b{font:800 italic 18px var(--display)}
+.pfront .top span{font-size:12px;letter-spacing:.12em;opacity:.85}
+.pfront .mid{display:flex;justify-content:space-between;align-items:flex-end;position:relative}
+.pfront .mid small{display:block;font-size:12px;opacity:.85}
+.pfront .mid .val{font:700 30px var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.pfront .mid .exp{text-align:right;font-size:12px;opacity:.9}
+.pfront .bot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;position:relative}
+.pfront .bot small{display:block;font-size:11px;opacity:.8}
+.pfront .bot b{font:600 14px var(--display)}
+.addpill{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:9px 14px;background:#15131F;color:#fff;font:600 13px var(--body);cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.3)}
+.addpill i{width:18px;height:18px;border-radius:50%;background:#fff;color:#15131F;display:grid;place-items:center;font-style:normal;font-weight:800;line-height:1}
+.pile .slidein{animation:pileIn .55s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes pileIn{from{transform:translateY(70px) scale(.92);opacity:0}to{transform:none;opacity:1}}
+.pile-empty{border:2px dashed var(--line);border-radius:20px;min-height:170px;display:grid;place-items:center;gap:10px;text-align:center;padding:18px;color:var(--muted)}
+.ccnum{position:relative;grid-column:1/3}
+.ccnum input{width:100%;padding-right:96px!important;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.ccnum b{position:absolute;right:14px;top:50%;transform:translateY(-50%);font:800 italic 15px var(--display);color:var(--violet-2)}
+.adding{display:flex;flex-direction:column;align-items:center;gap:14px;padding:40px 0 30px}
+.adding .dotsb{display:flex;gap:8px}
+.adding .dotsb i{width:16px;height:16px;border-radius:50%;background:var(--violet);animation:bounce .9s ease-in-out infinite}
+.adding .dotsb i:nth-child(2){animation-delay:.15s;background:var(--accent)}
+@keyframes bounce{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-10px) scale(.85)}}
 /* ---------- Carteira de cartões ---------- */
 .w-head{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
 .w-head h2{font-size:24px;text-align:center}
@@ -604,7 +635,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
         <div class="best"><span>Melhor cartão para comprar hoje</span><b id="bestCard"></b><small id="bestWhy"></small></div>
         <div class="tots"><div><span>Limite disponível</span><b id="limTot" class="money"></b></div><div><span>Total das faturas</span><b id="fatTot" class="money"></b></div></div>
       </div>
-      <div class="cardrow" id="cards"></div>
+      <div class="pile" id="cards"></div>
       <details><summary>Adicionar cartão</summary>
         <form class="f" id="cardForm">
           <input id="cardName" class="wide" placeholder="Nome do cartão" required aria-label="Nome do cartão">
@@ -1306,16 +1337,7 @@ function render(){
   $("avatarBtn").textContent = (S.name||"?").trim().charAt(0).toUpperCase()||"?";
   $("alerts").replaceChildren(...al.map(a=>{const d=el("div","alert "+a.k);d.append(el("i","dot"));const w=el("div");w.append(el("b",null,a.t),el("span",null,a.s));d.append(w);return d;}));
   $("accounts").replaceChildren(...(S.accounts.length?S.accounts.map(a=>itemRow(a.name,a.kind,a.balance,[xBtn("Remover conta "+a.name,()=>{S.accounts=S.accounts.filter(x=>x!==a);commit();})],a.kind==="Investimento"?"_inv":"_bank")):[emptyMsg("Nenhuma conta ainda. Adicione abaixo.")]));
-  $("cards").replaceChildren(...(S.cards.length?S.cards.map((c,i)=>{
-    const pay=el("button","small-btn","Paguei a fatura"); pay.type="button"; pay.addEventListener("click",()=>{ if(c.fatura>0){ const acc=S.accounts[0]; S.tx.unshift({id:uid(),date:todayISO,desc:`Fatura ${c.name} paga (${brl(c.fatura)})`,cat:"Outros",v:0,acc:acc?acc.id:"",note:"pagamento de fatura"}); if(acc) acc.balance-=c.fatura; c.fatura=0; commit(); }});
-    const k=el("div","ccard"+(i%4?" g"+(i%4):"")); const top=el("div"); top.style.cssText="display:flex;align-items:center;gap:10px;position:relative;z-index:1";
-    top.append(el("span","cn",c.name)); const chip=el("i","chipimg"); chip.style.marginLeft="auto"; top.append(chip);
-    const livre=Math.max(0,c.limite-c.fatura); const lim=el("div","lim"); lim.append(el("span",null,"Limite disponível"),el("b","money",brl(livre)));
-    const use=el("div","use"); const ui=el("i"); ui.style.width=(c.limite?Math.min(100,c.fatura/c.limite*100):0)+"%"; use.append(ui); use.title=`Usou ${c.limite?Math.round(c.fatura/c.limite*100):0}% do limite`;
-    const fat=el("div","fat"); fat.append(el("span",null,`Fatura · vence ${fmtD(nextDue(c.day))}`),el("b","money",brl(c.fatura)));
-    const acts=el("div","acts"); acts.append(pay,xBtn("Remover cartão "+c.name,()=>{S.cards=S.cards.filter(x=>x!==c);commit();}));
-    k.append(top,lim,use,fat,acts); k.style.cursor="pointer"; k.addEventListener("click",e=>{ if(e.target.closest("button")) return; openWallet(c.id); }); return k;
-  }):[emptyMsg("Nenhum cartão ainda. Adicione abaixo ou conecte seu banco.")]));
+  renderPile();
   $("cardSum").hidden = S.cards.length<1;
   if(S.cards.length){
     const live=S.cards.filter(c=>c.limite-c.fatura>0&&!c.paused&&c.bestPick!==false);
@@ -1596,7 +1618,7 @@ $("waBill").addEventListener("click",()=>{ const it=curItem(); if(!it) return; c
     else { kv.append(el("span",null,"Saldo"),el("b","money",brl(o.balance))); b.append(kv); }
     b.append(el("h3",null,"Movimentações de "+mesNome)); const l=el("div","list");
     l.append(...(list.length?list.map(t=>itemRow(t.desc,fmtD(t.date)+" · "+t.cat,t.note?null:t.v,null,t.v>0?"_in":t.cat)):[emptyMsg("Nada lançado neste mês.")])); b.append(l); }); });
-function openEditor(it){
+function openEditor(it,origin){
   const isNew=!it; const o=it?{...it.o}:{finish:"banco",brand:"",tier:""}; let t=it?it.t:"card"; if(t==="acc"&&!o.kind) o.kind="Conta corrente";
   openSheet(isNew?"Adicionar cartão ou conta":"Editar "+wTitle(it),b=>{
     const pv=el("div","preview-card"); b.append(pv);
@@ -1616,6 +1638,10 @@ function openEditor(it){
       const last4=inp("edLast4","Final (4 números, opcional)","text",o.last4,{maxLength:4,inputMode:"numeric"}); last4.addEventListener("input",()=>{ last4.value=last4.value.replace(/\D/g,"").slice(0,4); o.last4=last4.value; preview(); });
       const brand=sel("edBrand","Bandeira",[["","Bandeira"],...BRANDS.map(x=>[x,x])],o.brand); brand.addEventListener("change",()=>{ o.brand=brand.value; preview(); });
       const fin=sel("edFinish","Cor do cartão",FINISHES,o.finish||"banco"); fin.addEventListener("change",()=>{ o.finish=fin.value; preview(); });
+      if(t==="card"&&isNew){ const wrap=el("div","ccnum"); const num=inp("edNum","Número do cartão (só para achar a bandeira e o final)","text","",{inputMode:"numeric",autocomplete:"off",maxLength:23}); num.setAttribute("autocorrect","off"); num.spellcheck=false;
+        const bl=el("b",null,brandShort(o)); wrap.append(num,bl);
+        num.addEventListener("input",()=>{ const d=num.value.replace(/\D/g,"").slice(0,19); num.value=fmtCC(d); const br=detectBrand(d); if(br){ o.brand=br; brand.value=br; } bl.textContent=brandShort(o); if(d.length>=13){ o.last4=d.slice(-4); last4.value=o.last4; } preview(); });
+        form.append(wrap, el("p","note","O número completo não fica salvo: o app guarda só a bandeira e os 4 últimos números. Não pedimos o código de segurança (CVV).")); form.lastChild.style.gridColumn="1/3"; }
       form.append(bankSel,bankOther,cname,last4,brand);
       if(t==="card"){
         const tier=sel("edTier","Categoria",[["","Categoria"],...TIERS.map(x=>[x,x])],o.tier); tier.addEventListener("change",()=>{ o.tier=tier.value; preview(); });
@@ -1625,7 +1651,9 @@ function openEditor(it){
         const cl=inp("edClose","Dia do fechamento (opcional)","number",o.closeDay,{min:1,max:31}); cl.addEventListener("input",()=>o.closeDay=cl.value);
         form.append(tier,fin,lim,fat,day,cl);
       } else { fin.className="wide"; const bal=inp("edBal","Saldo atual (R$)","number",o.balance,{step:"0.01"}); bal.className="wide"; bal.addEventListener("input",()=>o.balance=bal.value); form.append(fin,bal); }
-      const err=el("p","note err"); err.style.gridColumn="1/3"; const sv=el("button",null,isNew?"Adicionar":"Salvar"); sv.type="submit"; form.append(err,sv);
+      const err=el("p","note err"); err.style.gridColumn="1/3"; const sv=el("button",null,isNew?(t==="card"?"Adicionar cartão":"Adicionar conta"):"Salvar"); sv.type="submit"; form.append(err,sv);
+      const check=()=>{ const okBank=String(o.bank||"").trim(); const D=parseInt(o.day); sv.disabled=!(okBank&&(t!=="card"||(+o.limite>0&&D>=1&&D<=31))); };
+      form.addEventListener("input",check); form.addEventListener("change",check); check();
       form.onsubmit=e=>{ e.preventDefault(); err.textContent="";
         const bank=String(o.bank||"").trim().slice(0,30); if(!bank) return err.textContent="Escolha o banco.";
         if(o.last4&&!/^\d{4}$/.test(o.last4)) return err.textContent="O final precisa ter 4 números.";
@@ -1634,14 +1662,50 @@ function openEditor(it){
         if(t==="card"){ const L=+o.limite, F=+o.fatura||0, D=parseInt(o.day), C=parseInt(o.closeDay);
           if(!(L>0)) return err.textContent="Digite o limite total."; if(!(D>=1&&D<=31)) return err.textContent="O dia do vencimento precisa ser de 1 a 31."; if(F>L) return err.textContent="A fatura está maior que o limite.";
           const data={...look,tier:o.tier||"",limite:L,fatura:F,day:D}; if(C>=1&&C<=31) data.closeDay=C; else delete o.closeDay;
-          if(isNew){ S.cards.push({id:uid(),...data}); wIdx=S.cards.length-1; } else { Object.assign(it.o,data); if(!(C>=1&&C<=31)) delete it.o.closeDay; }
+          if(isNew){ const nid=uid(); S.cards.push({id:nid,...data}); wIdx=S.cards.length-1; pileSel=nid; pileNew=nid; } else { Object.assign(it.o,data); if(!(C>=1&&C<=31)) delete it.o.closeDay; }
         } else { const B=parseFloat(o.balance); const data={...look,kind:o.kind||"Conta corrente"}; if(isFinite(B)) data.balance=B;
-          if(isNew){ S.accounts.push({id:uid(),balance:0,...data}); wIdx=wItems().length-1; } else Object.assign(it.o,data); }
-        closeSheet(); showTab("cartoes"); commit(); };
+          if(isNew){ const nid=uid(); S.accounts.push({id:nid,balance:0,...data}); wIdx=wItems().length-1; pileSel=nid; pileNew=nid; } else Object.assign(it.o,data); }
+        const finish=()=>{ closeSheet(); if(origin==="inicio"){ showTab("inicio"); commit(); setTimeout(()=>$("cardPanel").scrollIntoView({behavior:"smooth",block:"start"}),40); } else { showTab("cartoes"); commit(); } pileNew=null; };
+        if(isNew){ const b2=$("sheetBody"); const ld=el("div","adding"); const dd=el("div","dotsb"); dd.append(el("i"),el("i")); ld.append(dd,el("p","note",t==="card"?"Adicionando seu cartão…":"Adicionando sua conta…")); b2.replaceChildren(ld); $("sheetTitle").textContent=""; setTimeout(finish,1300); }
+        else finish(); };
       preview(); }
     draw(); });
 }
 $("wAdd").addEventListener("click",()=>openEditor()); $("wAdd2").addEventListener("click",()=>openEditor());
+// Pilha de cartões na tela inicial (como no vídeo): tiras dos outros cartões em cima, o escolhido na frente
+let pileSel=null, pileNew=null;
+function brandShort(o){ return o.brand?(o.brand==="American Express"?"AMEX":o.brand.toUpperCase()):""; }
+function renderPile(){
+  const box=$("cards"); const items=wItems();
+  if(!items.length){ const e=el("div","pile-empty"); e.append(el("span",null,"Nenhum cartão ainda.")); const b=el("button","addpill"); b.type="button"; const i=el("i",null,"+"); b.append(i,"Adicionar cartão"); b.addEventListener("click",()=>openEditor(null,"inicio")); e.append(b); box.replaceChildren(e); return; }
+  let front=items.find(x=>x.o.id===pileSel)||items[0]; pileSel=front.o.id;
+  const others=items.filter(x=>x!==front).slice(-4);
+  const nodes=others.map(it=>{ const st=finishStyle(it.o); const s=el("button","pstrip"+(it.o.id===pileNew?" slidein":"")); s.type="button"; s.style.background=st.bg; s.style.color=st.fg;
+    s.setAttribute("aria-label","Mostrar "+wTitle(it)); s.append(el("b",null,brandShort(it.o)||(it.o.bank||it.o.name)),el("span",null,(it.o.last4?"•••• •••• •••• "+it.o.last4:wTitle(it))));
+    s.addEventListener("click",()=>{ pileSel=it.o.id; pileNew=it.o.id; renderPile(); pileNew=null; }); return s; });
+  const o=front.o, st=finishStyle(o); const f=el("div","pfront"+(o.id===pileNew?" slidein":"")); f.style.background=st.bg; f.style.color=st.fg; f.setAttribute("role","button"); f.tabIndex=0; f.setAttribute("aria-label","Abrir "+wTitle(front)+" na carteira");
+  const top=el("div","top"); top.append(el("b",null,brandShort(o)||(front.t==="card"?"CRÉDITO":"CONTA")),el("span",null,o.last4?"•••• •••• •••• "+o.last4:(o.tier||o.kind||"")));
+  const mid=el("div","mid"); const L=el("div"); const isCard=front.t==="card";
+  L.append(el("small",null,isCard?"Limite disponível":"Saldo"),el("div","val money",brl(isCard?Math.max(0,o.limite-o.fatura):o.balance)));
+  const R=el("div","exp"); if(isCard){ R.append(el("small",null,"Fatura"),el("b","money",brl(o.fatura)),el("small",null,"vence "+fmtD(nextDue(o.day)))); } else R.append(el("small",null,o.kind||""));
+  mid.append(L,R);
+  const bot=el("div","bot"); const who=el("div"); who.append(el("small",null,o.cname||(isCard?"Cartão de crédito":"Conta")),el("b",null,o.bank||o.name));
+  const add=el("button","addpill"); add.type="button"; add.append(el("i",null,"+"),"Adicionar cartão"); add.addEventListener("click",e=>{ e.stopPropagation(); openEditor(null,"inicio"); });
+  bot.append(who,add); f.append(top,mid,bot);
+  if(o.paused){ const fr=el("div","frost"); fr.style.cssText="position:absolute;inset:0;display:grid;place-items:center;backdrop-filter:blur(3px);background:rgba(200,215,235,.25)"; const s=el("span"); s.style.cssText="background:rgba(20,22,30,.75);color:#fff;padding:6px 12px;border-radius:999px;font:600 12px var(--body)"; s.textContent="Pausado"; fr.append(s); f.append(fr); }
+  f.addEventListener("click",()=>openWallet(o.id)); f.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openWallet(o.id); } });
+  box.replaceChildren(...nodes,f);
+}
+// Bandeira pelo começo do número (o número completo nunca é guardado)
+function detectBrand(d){
+  if(/^(4011|4312|4389|4514|4576|5041|5066|5067|509|6277|6362|6363|650|6516|6550)/.test(d)) return "Elo";
+  if(/^(606282|3841)/.test(d)) return "Hipercard";
+  if(/^3[47]/.test(d)) return "American Express";
+  if(/^4/.test(d)) return "Visa";
+  if(/^(5[1-5]|222[1-9]|22[3-9]|2[3-6]|27[01]|2720)/.test(d)) return "Mastercard";
+  return "";
+}
+function fmtCC(d){ return d.startsWith("34")||d.startsWith("37") ? [d.slice(0,4),d.slice(4,10),d.slice(10,15)].filter(Boolean).join(" ") : d.replace(/(\d{4})(?=\d)/g,"$1 "); }
 function openWallet(cardId){ const k=wItems().findIndex(x=>x.o.id===cardId); if(k>=0) wIdx=k; showTab("cartoes"); window.scrollTo(0,0); }
 
 // ---------- Gráficos ----------
