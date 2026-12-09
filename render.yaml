@@ -1,0 +1,21 @@
+# Configuração para o Render (render.com) ligar o servidor do app na internet.
+# No Render: New > Blueprint > escolha este repositório. Ele lê este arquivo.
+services:
+  - type: web
+    name: financa-jeito-simples
+    runtime: node
+    plan: free
+    buildCommand: echo "sem dependências para instalar"
+    startCommand: node server.js
+    healthCheckPath: /api/status
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PLUGGY_SANDBOX
+        value: "true"
+      - key: PLUGGY_CLIENT_ID
+        sync: false
+      - key: PLUGGY_CLIENT_SECRET
+        sync: false
+      - key: APP_TOKEN
+        generateValue: true

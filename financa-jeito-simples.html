@@ -916,6 +916,18 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </ol>
     </div>
 
+    <div class="panel" id="ofCfgPanel">
+      <h3>Conexão com os bancos</h3>
+      <p class="note">Cole aqui o endereço do seu servidor (Render) e o código de acesso. Depois, o botão "Conectar banco" aparece na tela inicial.</p>
+      <form class="f" id="ofCfgForm" style="margin-top:0">
+        <input id="ofUrl" class="wide" type="url" inputmode="url" autocomplete="off" placeholder="Endereço, ex.: https://financa-jeito-simples.onrender.com" aria-label="Endereço do servidor">
+        <input id="ofTok" class="wide" type="password" autocomplete="off" placeholder="Código de acesso (APP_TOKEN)" aria-label="Código de acesso">
+        <button type="submit">Salvar e testar</button>
+      </form>
+      <p class="note" id="ofCfgMsg" aria-live="polite"></p>
+      <button class="link" type="button" id="ofCfgClear" hidden>Tirar a conexão deste aparelho</button>
+    </div>
+
     <div class="panel">
       <h3>Ajustes e backup</h3>
       <label class="tog"><span><b>Avisos no celular</b><small>Notificação quando chegar a 50%, 80% e 100% do limite do mês, e um dia antes de cada conta vencer.</small></span><input type="checkbox" id="notifOn"><i></i></label>
@@ -1119,7 +1131,7 @@ async function boot(){
   if(data){ S = migrate(JSON.parse(JSON.stringify(data))); showMain(); }
   else { $("welcome").hidden = false; }
 }
-function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit(); try{ scheduleBillReminders(); }catch{} }
+function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit().catch(()=>{}); try{ scheduleBillReminders(); }catch{} }
 
 // ---------- Visual: apresentação, olho, atalhos, filtros ----------
 let slideI=0, slideT=null, slidesWired=false;
@@ -1155,27 +1167,49 @@ async function api(path, body, method){
   const r=await fetch(path,{method:method||(body?"POST":"GET"),credentials:"same-origin",headers:{"content-type":"application/json"},body:body?JSON.stringify(body):undefined});
   const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||"Erro no servidor"); return j;
 }
-async function ofInit(){
-  if(ofChecked) return; ofChecked=true;
-  if(!/^https?:$/.test(location.protocol)) return;
-  try{ const j=await api("/api/status"); if(typeof j.openFinance!=="boolean") return;
-    $("ofPanel").hidden=false; ofReady=j.openFinance;
-    if(!ofReady){ $("ofNote").textContent="O Open Finance está desligado. Preencha o arquivo .env com as chaves da Pluggy e reinicie o servidor (veja o LEIA-ME)."; $("ofConnect").hidden=true; }
-    renderOF();
-  }catch{}
+// Servidor do Open Finance: o próprio (node server.js) ou um na internet (Render), ligado com um código
+function ofCfg(){ try{ const c=JSON.parse(localStorage.getItem("fjs-of")||"null"); return c&&c.url?c:null; }catch{ return null; } }
+async function ofApi(path, body){
+  const c=ofCfg(); const base=c?c.url.replace(/\/+$/,""):""; const h={"content-type":"application/json"}; if(c&&c.token) h["x-app-token"]=c.token;
+  const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),70000);
+  try{ const r=await fetch(base+path,{method:body?"POST":"GET",credentials:c?"omit":"same-origin",headers:h,body:body?JSON.stringify(body):undefined,signal:ctl.signal});
+    const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(j.error||"Erro no servidor ("+r.status+")"); return j; }
+  catch(e){ if(e.name==="AbortError") throw new Error("O servidor demorou para responder. No plano grátis ele dorme: tente de novo em 1 minuto."); if(e instanceof TypeError) throw new Error("Não consegui falar com o servidor. Confira o endereço e a internet."); throw e; }
+  finally{ clearTimeout(t); }
 }
+async function ofInit(force){
+  if(ofChecked&&!force) return; ofChecked=true;
+  const c=ofCfg(); if(!c&&!/^https?:$/.test(location.protocol)) return;
+  try{ const j=await ofApi("/api/status"); if(typeof j.openFinance!=="boolean") return;
+    $("ofPanel").hidden=false; ofReady=j.openFinance; $("ofConnect").hidden=!ofReady;
+    $("ofNote").textContent=ofReady?"Conecte Inter, Nubank, PicPay, Itaú e outros. Você autoriza no app do próprio banco: este app nunca vê sua senha nem o número do cartão.":"O servidor está no ar, mas faltam as chaves da Pluggy nele (veja o passo a passo).";
+    renderOF(); return j;
+  }catch(e){ if(c){ $("ofPanel").hidden=false; $("ofConnect").hidden=true; $("ofNote").textContent=e.message; } throw e; }
+}
+(function ofCfgUI(){ const c=ofCfg(); if(c){ $("ofUrl").value=c.url; $("ofTok").value=c.token||""; $("ofCfgClear").hidden=false; } })();
+$("ofCfgForm").addEventListener("submit",async e=>{ e.preventDefault(); const msg=$("ofCfgMsg");
+  let url=$("ofUrl").value.trim(); const token=$("ofTok").value.trim();
+  if(url&&!/^https?:\/\//i.test(url)) url="https://"+url;
+  if(!/^https:\/\/[^\s/]+/i.test(url)&&!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(url)){ msg.textContent="Digite o endereço completo, começando com https://"; return; }
+  try{ localStorage.setItem("fjs-of",JSON.stringify({url,token})); }catch{ msg.textContent="Este aparelho não deixou salvar a configuração."; return; }
+  msg.textContent="Testando… (no plano grátis o servidor pode levar até 1 minuto para acordar)";
+  try{ const j=await ofInit(true); if(!j){ msg.textContent="O endereço respondeu, mas não parece ser o servidor do app."; return; }
+    if(!j.openFinance){ msg.textContent="Servidor no ar, mas faltam as chaves da Pluggy nele."; return; }
+    await ofApi("/api/connect-token",{}); msg.textContent="Tudo certo! Volte para o Início e toque em \"Conectar banco\"."; $("ofCfgClear").hidden=false; }
+  catch(err){ msg.textContent=err.message; } });
+$("ofCfgClear").addEventListener("click",()=>{ try{ localStorage.removeItem("fjs-of"); }catch{} $("ofUrl").value=""; $("ofTok").value=""; $("ofCfgClear").hidden=true; $("ofPanel").hidden=true; $("ofCfgMsg").textContent="Conexão tirada deste aparelho. Seus dados continuam no app."; });
 function renderOF(){
   if($("ofPanel").hidden) return;
   $("ofList").replaceChildren(...S.links.map(l=>{
     const up=el("button","small-btn","Atualizar"); up.type="button"; up.addEventListener("click",()=>ofSync(l.itemId).catch(e=>{$("ofMsg").textContent=e.message;}));
     const re=el("button","small-btn","Reconectar"); re.type="button"; re.addEventListener("click",()=>ofConnect(l.itemId).catch(e=>{$("ofMsg").textContent=e.message;}));
-    const rm=xBtn("Desconectar "+l.name,async()=>{ try{ await api("/api/disconnect",{itemId:l.itemId}); }catch{} S.links=S.links.filter(x=>x!==l); commit(); renderOF(); $("ofMsg").textContent=`${l.name} desconectado. As contas e movimentações já importadas continuam no app.`; });
+    const rm=xBtn("Desconectar "+l.name,async()=>{ try{ await ofApi("/api/disconnect",{itemId:l.itemId}); }catch{} S.links=S.links.filter(x=>x!==l); commit(); renderOF(); $("ofMsg").textContent=`${l.name} desconectado. As contas e movimentações já importadas continuam no app.`; });
     return itemRow(l.name, l.last?`Atualizado em ${new Date(l.last).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"})}`:"Ainda não atualizado", null, [up,re,rm]);
   }));
 }
 async function ofConnect(itemId){
   $("ofMsg").textContent="Abrindo a conexão com o banco…";
-  const j=await api("/api/connect-token", itemId?{itemId}:{});
+  const j=await ofApi("/api/connect-token", itemId?{itemId}:{});
   if(!j.accessToken) throw new Error("A Pluggy não devolveu o token de conexão.");
   const mod=await import("https://cdn.jsdelivr.net/npm/pluggy-connect-sdk@2.15.0/+esm");
   const PluggyConnect=mod.default||mod.PluggyConnect;
@@ -1193,7 +1227,7 @@ const PLUGGY_CAT=[["Delivery",/delivery/i],["Mercado",/grocer|supermarket/i],["R
 function catFromPluggy(desc,pc){ const g=guessCat(desc); if(g!=="Outros"||!pc) return g; const k=PLUGGY_CAT.find(([,re])=>re.test(pc)); return k?k[0]:"Outros"; }
 async function ofSync(itemId){
   $("ofMsg").textContent="Buscando dados do banco…";
-  const d=await api("/api/sync",{itemId});
+  const d=await ofApi("/api/sync",{itemId});
   const link=S.links.find(l=>l.itemId===itemId); if(link){ link.name=d.bank; link.last=new Date().toISOString(); }
   const idMap={};
   d.accounts.forEach(a=>{ let x=S.accounts.find(y=>y.extId===a.extId); if(!x){ x={id:uid(),extId:a.extId,name:a.name,kind:a.kind,balance:0,itemId}; S.accounts.push(x); } x.balance=a.balance; idMap[a.extId]=x.id; });

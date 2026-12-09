@@ -22,6 +22,11 @@ const CLIENT_SECRET = process.env.PLUGGY_CLIENT_SECRET || "";
 const INCLUDE_SANDBOX = /^(1|true|sim|yes)$/i.test(process.env.PLUGGY_SANDBOX || "true");
 const API = "https://api.pluggy.ai";
 const configured = Boolean(CLIENT_ID && CLIENT_SECRET);
+const HOST = process.env.HOST || "127.0.0.1";
+// Código que o app do celular usa para falar com este servidor na internet (defina APP_TOKEN no Render)
+const APP_TOKEN = process.env.APP_TOKEN || "";
+// Endereços de onde o app pode chamar este servidor
+const ALLOWED_ORIGINS = ["https://localhost", "capacitor://localhost", "http://localhost", "https://juanmarcelg.github.io", ...(process.env.EXTRA_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean)];
 
 // ---------- Pluggy API ----------
 let apiKey = null, apiKeyAt = 0;
@@ -33,7 +38,7 @@ async function getApiKey() {
     body: JSON.stringify({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }),
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.apiKey) throw httpError(502, "Falha ao autenticar na Pluggy. Confira PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no arquivo .env." + (j.codeDescription ? " (" + j.codeDescription + ")" : ""));
+  if (!r.ok || !j.apiKey) throw httpError(502, "Falha ao entrar na Pluggy. Confira as chaves PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET no servidor (Render ou arquivo .env)." + (j.codeDescription ? " (" + j.codeDescription + ")" : ""));
   apiKey = j.apiKey; apiKeyAt = Date.now();
   return apiKey;
 }
@@ -156,6 +161,13 @@ const attempts = {};
 function tooMany(ip) { const a = attempts[ip] = (attempts[ip] || []).filter(t => Date.now() - t < 15 * 60000); return a.length >= 10; }
 function failed(ip) { (attempts[ip] = attempts[ip] || []).push(Date.now()); }
 
+// Quem chama com o código certo (app do celular) usa o Open Finance como "dono" do servidor
+function tokenUser(req) {
+  const t = String(req.headers["x-app-token"] || ""); if (!APP_TOKEN || !t) return null;
+  const a = Buffer.from(t), b = Buffer.from(APP_TOKEN); if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return { id: "dono-do-app" };
+}
+
 // ---------- Servidor ----------
 function send(res, status, body, type = "application/json; charset=utf-8") {
   res.writeHead(status, { "content-type": type, "cache-control": "no-store" });
@@ -171,6 +183,12 @@ function readBody(req, max = 1e5) {
 const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, "http://localhost");
+    const origin = req.headers.origin;
+    if (origin && ALLOWED_ORIGINS.includes(origin) && url.pathname.startsWith("/api/")) {
+      res.setHeader("Access-Control-Allow-Origin", origin); res.setHeader("Vary", "Origin");
+      res.setHeader("Access-Control-Allow-Headers", "content-type, x-app-token"); res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+      if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
+    }
     const ip = req.socket.remoteAddress || "";
     if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/index.html")) {
       return send(res, 200, fs.readFileSync(path.join(__dirname, "financa-jeito-simples.html"), "utf8"), "text/html; charset=utf-8");
@@ -241,7 +259,7 @@ e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c
     // Open Finance
     if (url.pathname === "/api/status") return send(res, 200, { openFinance: configured, sandbox: INCLUDE_SANDBOX });
     if (url.pathname.startsWith("/api/")) {
-      const u = currentUser(req); if (!u) return send(res, 401, { error: "Entre na sua conta." });
+      const u = currentUser(req) || tokenUser(req); if (!u) return send(res, 401, { error: APP_TOKEN ? "Código de acesso errado. Confira o código no app." : "Entre na sua conta." });
       if (!configured) return send(res, 503, { error: "Open Finance não configurado. Preencha o arquivo .env com suas chaves da Pluggy." });
       const ownItem = async id => { const item = await pluggy("GET", "/items/" + encodeURIComponent(id)); if (item.clientUserId && item.clientUserId !== u.id) throw httpError(403, "Essa conexão é de outra pessoa."); };
       if (req.method === "POST" && url.pathname === "/api/connect-token") {
@@ -276,7 +294,7 @@ server.on("error", e => {
   if (e.code === "EADDRINUSE") { console.log(`O app já está aberto em http://localhost:${PORT}`); process.exit(0); }
   throw e;
 });
-if (require.main === module) server.listen(PORT, "127.0.0.1", () => {
+if (require.main === module) server.listen(PORT, HOST, () => {
   console.log(`\nFinança Jeito Simples rodando em http://localhost:${PORT}`);
   console.log(GOOGLE_CLIENT_ID ? "Login com Google: ligado" : "Login com Google: desligado (opcional, veja o LEIA-ME)");
   console.log(configured ? `Open Finance: ligado (${INCLUDE_SANDBOX ? "com banco de teste" : "só bancos reais"})` : "Open Finance: desligado (preencha o .env)");
