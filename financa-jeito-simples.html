@@ -615,6 +615,10 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </div>
       <div class="track big" aria-hidden="true"><div class="fill" id="resumoFill"></div></div>
       <div class="chip-win" id="sobraChip"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3v3a5 5 0 0 1-4.2 4.9A5 5 0 0 1 13 15.9V19h3v2H8v-2h3v-3.1a5 5 0 0 1-2.8-3A5 5 0 0 1 4 8V5h3zm0 4H6v1a3 3 0 0 0 1 2.2zm10 0v3.2A3 3 0 0 0 18 8V7z"/></svg><span id="sobraText"></span></div>
+      <div class="mlim" id="mLimBox">
+        <div class="panel-head"><span id="mLimTxt" class="note"></span><button class="link" type="button" id="mLimBtn">Limite do mês ›</button></div>
+        <div class="track big" aria-hidden="true"><div class="fill" id="mLimFill"></div></div>
+      </div>
       <span class="note" id="investHero"></span>
     </div>
 
@@ -778,7 +782,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </details>
     </div>
     <div class="panel">
-      <h3>Movimentações</h3>
+      <div class="panel-head"><h3>Movimentações</h3><button class="link" type="button" data-xlsx="1">Planilha Excel ›</button></div>
       <div class="filters" role="group" aria-label="Filtrar movimentações">
         <button class="fchip" type="button" data-f="all" aria-pressed="true">Tudo</button>
         <button class="fchip" type="button" data-f="in" aria-pressed="false">Entradas</button>
@@ -914,6 +918,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 
     <div class="panel">
       <h3>Ajustes e backup</h3>
+      <label class="tog"><span><b>Avisos no celular</b><small>Notificação quando chegar a 50%, 80% e 100% do limite do mês, e um dia antes de cada conta vencer.</small></span><input type="checkbox" id="notifOn"><i></i></label>
       <div class="seg" role="radiogroup" aria-label="Tema do app" style="grid-column:auto">
         <label><input type="radio" name="themePick" value="auto"> Automático</label>
         <label><input type="radio" name="themePick" value="light"> Claro</label>
@@ -930,6 +935,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
         <input id="impJson" type="file" accept=".json,application/json" hidden>
         <button class="small-btn" id="redoOnb" type="button">Refazer meu plano</button>
         <button class="small-btn" id="installBtn" type="button" hidden>Instalar no computador</button>
+        <button class="small-btn" type="button" data-xlsx="1">Planilha Excel (.xlsx)</button>
         <button class="small-btn danger" id="logoutBtn" type="button" hidden>Sair da conta</button>
       </div>
       <p class="note" id="bkMsg"></p>
@@ -1040,7 +1046,7 @@ function persist(){
     saving = saving.then(()=>api("/api/state",{state:snapshot},"PUT")).then(()=>setSaved("Salvo na sua conta"),e=>setSaved("Não foi possível salvar: "+e.message));
   } else setSaved(lsSet(snapshot) ? "Salvo neste navegador" : "Não está salvando");
 }
-function commit(){ render(); persist(); }
+function commit(){ render(); persist(); try{ checkMonthAlerts(); scheduleBillReminders(); }catch{} }
 
 // ---------- Contas (só no servidor próprio: node server.js) ----------
 let srv=null, authMode="signup", afterAuth="new", gInit=false;
@@ -1113,7 +1119,7 @@ async function boot(){
   if(data){ S = migrate(JSON.parse(JSON.stringify(data))); showMain(); }
   else { $("welcome").hidden = false; }
 }
-function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit(); }
+function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit(); try{ scheduleBillReminders(); }catch{} }
 
 // ---------- Visual: apresentação, olho, atalhos, filtros ----------
 let slideI=0, slideT=null, slidesWired=false;
@@ -1326,6 +1332,7 @@ function computeAlerts(){
   const cs=catSpend(); Object.entries(S.budgets).forEach(([c,lim])=>{const v=cs[c]||0; if(lim>0&&v>lim) out.push({k:"bad",t:`Orçamento de ${c} estourado`,s:`Você gastou ${brl(v)} de ${brl(lim)} em ${mesNome}.`}); else if(lim>0&&v>lim*.85) out.push({k:"warn",t:`${c} perto do limite`,s:`Já foram ${brl(v)} de ${brl(lim)}. Restam ${brl(lim-v)}.`});});
   S.bills.forEach(b=>{const n=daysUntil(b.date); if(n<0) out.push({k:"bad",t:`${b.desc} venceu`,s:`Venceu em ${fmtD(b.date)}: ${brl(b.v)}.`}); else if(n<=7) out.push({k:"warn",t:`${b.desc} vence ${n===0?"hoje":"em "+n+" dia"+(n>1?"s":"")}`,s:`${brl(b.v)} em ${fmtD(b.date)}.`});});
   S.cards.forEach(c=>{const n=daysUntil(nextDue(c.day)); if(c.fatura>0&&n<=7) out.push({k:"warn",t:`Fatura do ${c.name} vence ${n===0?"hoje":"em "+n+" dia"+(n>1?"s":"")}`,s:`${brl(c.fatura)} em ${fmtD(nextDue(c.day))}.`});});
+  if(S.monthLimit>0){ const sp=monthSpent(), L=S.monthLimit; if(sp>=L) out.unshift({k:"bad",t:"Você passou do limite de gastos do mês",s:`Gastou ${brl(sp)} de ${brl(L)} em ${mesNome}. Passou ${brl(sp-L)}.`}); else if(sp>=L*.8) out.unshift({k:"warn",t:`Você já usou ${Math.round(sp/L*100)}% do limite do mês`,s:`Gastou ${brl(sp)} de ${brl(L)}. Restam ${brl(L-sp)} até o fim de ${mesNome}.`}); }
   [...S.cards,...S.accounts].forEach(o=>{ if(!o.mlimit||o.alert80===false) return; const sp=itemSpent(o); if(sp>=o.mlimit) out.push({k:"bad",t:`Limite do mês do ${o.name} estourado`,s:`Gastou ${brl(sp)} de ${brl(o.mlimit)}.`}); else if(sp>=o.mlimit*.8) out.push({k:"warn",t:`${o.name} chegou a 80% do limite do mês`,s:`Gastou ${brl(sp)} de ${brl(o.mlimit)}. Restam ${brl(o.mlimit-sp)}.`}); });
   if(!out.length) out.push({k:"ok",t:"Tudo em dia",s:"Nenhuma conta vencendo nos próximos 7 dias e nenhum orçamento estourado."});
   return out;
@@ -1421,6 +1428,7 @@ function render(){
   if(!$("v-graficos").hidden) renderCharts();
   if(!$("v-cartoes").hidden) renderWallet();
   if(!$("v-fatura").hidden) renderFatura();
+  renderMonthLimit(); $("notifOn").checked = S.notifyOn!==false;
 }
 
 // ---------- Ideias: limite do dia, horas de trabalho, gastos fixos, simulador ----------
@@ -1620,14 +1628,16 @@ function cardFace(it,cls){
   if(o.paused){ const fr=el("div","frost"); const s=el("span"); s.innerHTML=LOCK_SVG; s.append("Pausado"); fr.append(s); d.append(fr); }
   return d;
 }
-let wIdx=0;
+let wIdx=0, wSwiped=false;
 const curItem=()=>wItems()[wIdx];
 const itemSpent=o=>-sumV(monthTx().filter(t=>t.acc===o.id&&t.v<0&&!t.note));
 function renderWallet(){
   const items=wItems(); $("wEmpty").hidden=!!items.length; ["wStage","wActs","wSpent","wSettings"].forEach(i=>$(i).hidden=!items.length); $("wNote").hidden=true;
   if(!items.length) return;
   wIdx=Math.max(0,Math.min(wIdx,items.length-1)); const it=items[wIdx], o=it.o;
-  const st=$("wStack"); st.replaceChildren(); if(items[wIdx+2]) st.append(cardFace(items[wIdx+2],"back2")); if(items[wIdx+1]) st.append(cardFace(items[wIdx+1],"back1")); st.append(cardFace(it));
+  const st=$("wStack"); st.replaceChildren(); if(items[wIdx+2]) st.append(cardFace(items[wIdx+2],"back2")); if(items[wIdx+1]) st.append(cardFace(items[wIdx+1],"back1")); const fc=cardFace(it); st.append(fc);
+  fc.style.cursor="pointer"; fc.title=it.t==="card"?"Toque para ver a fatura":"Toque para ver o extrato";
+  fc.addEventListener("click",()=>{ if(wSwiped){ wSwiped=false; return; } if(it.t==="card") openFatura(it.o.id); else $("waBill").click(); });
   $("wName").textContent=wTitle(it);
   $("wSub").textContent=[it.t==="card"?"Cartão de crédito":o.kind,o.last4?"•••• "+o.last4:"",o.paused?"Pausado":""].filter(Boolean).join(" · ");
   $("wDots").replaceChildren(...items.map((_,k)=>{ const b=el("button"); b.type="button"; b.setAttribute("aria-label","Ver cartão "+(k+1)); b.setAttribute("aria-current",String(k===wIdx)); b.addEventListener("click",()=>{ wIdx=k; renderWallet(); }); return b; }));
@@ -1648,7 +1658,7 @@ $("wsAlert").addEventListener("change",e=>{ const it=curItem(); if(it){ it.o.ale
 $("wsBest").addEventListener("change",e=>{ const it=curItem(); if(it){ it.o.bestPick=e.target.checked; commit(); } });
 (()=>{ let x0=null; const st=$("wStack");
   st.addEventListener("pointerdown",e=>{ x0=e.clientX; });
-  st.addEventListener("pointerup",e=>{ if(x0==null) return; const dx=e.clientX-x0; x0=null; const n=wItems().length; if(Math.abs(dx)>40&&n>1){ wIdx=(wIdx+(dx<0?1:-1)+n)%n; renderWallet(); } });
+  st.addEventListener("pointerup",e=>{ if(x0==null) return; const dx=e.clientX-x0; x0=null; const n=wItems().length; if(Math.abs(dx)>40&&n>1){ wSwiped=true; setTimeout(()=>wSwiped=false,300); wIdx=(wIdx+(dx<0?1:-1)+n)%n; renderWallet(); } });
   st.addEventListener("keydown",e=>{ const n=wItems().length; if(n<2) return; if(e.key==="ArrowRight"){ wIdx=(wIdx+1)%n; renderWallet(); } if(e.key==="ArrowLeft"){ wIdx=(wIdx-1+n)%n; renderWallet(); } });
 })();
 // painel que sobe de baixo
@@ -1760,7 +1770,8 @@ function renderPile(){
   const add=el("button","addpill"); add.type="button"; add.append(el("i",null,"+"),"Adicionar cartão"); add.addEventListener("click",e=>{ e.stopPropagation(); openEditor(null,"inicio"); });
   bot.append(who,add); f.append(top,mid,bot);
   if(o.paused){ const fr=el("div","frost"); fr.style.cssText="position:absolute;inset:0;display:grid;place-items:center;backdrop-filter:blur(3px);background:rgba(200,215,235,.25)"; const s=el("span"); s.style.cssText="background:rgba(20,22,30,.75);color:#fff;padding:6px 12px;border-radius:999px;font:600 12px var(--body)"; s.textContent="Pausado"; fr.append(s); f.append(fr); }
-  f.addEventListener("click",()=>openWallet(o.id)); f.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openWallet(o.id); } });
+  const go=()=>isCard?openFatura(o.id):openWallet(o.id); f.setAttribute("aria-label",(isCard?"Abrir a fatura do ":"Abrir ")+wTitle(front));
+  f.addEventListener("click",go); f.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); go(); } });
   box.replaceChildren(...nodes,f);
 }
 // Bandeira pelo começo do número (o número completo nunca é guardado)
@@ -1857,6 +1868,97 @@ $("fatExport").addEventListener("click",async()=>{ const c=S.cards.find(x=>x.id=
   const dl=await use("downloads"); if(dl){ try{ await dl.save({filename:name,data:csv}); return; }catch{} }
   try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"})); a.download=name; document.body.append(a); a.click(); a.remove(); }
   catch{ try{ await navigator.clipboard.writeText(csv); alert("Fatura copiada. Cole numa planilha."); }catch{} } });
+// ---------- Limite de gastos do mês ----------
+const monthSpent=()=>-monthTx().filter(t=>t.v<0&&!t.note).reduce((a,t)=>a+t.v,0);
+function renderMonthLimit(){
+  const L=+S.monthLimit||0, sp=monthSpent(); const f=$("mLimFill");
+  if(!L){ $("mLimTxt").textContent=`Gastou ${brl(sp)} em ${mesNome}. Defina um limite para receber avisos.`; f.style.width="0%"; return; }
+  const p=sp/L; $("mLimTxt").textContent=`Gastou ${brl(sp)} de ${brl(L)} (${Math.round(p*100)}%)`+(p<1?` · restam ${brl(L-sp)}`:` · passou ${brl(sp-L)}`);
+  f.style.width=Math.min(100,p*100)+"%"; f.style.background=p>=1?"var(--bad)":p>=.8?"var(--warn)":"";
+}
+$("mLimBtn").addEventListener("click",()=>{ const sp=monthSpent();
+  openSheet("Limite de gastos do mês",b=>{ const sug=S.plan&&S.plan.renda?Math.round(S.plan.renda*((+S.plan.nec||0)+(+S.plan.des||0))/100/50)*50:0;
+    let val=+S.monthLimit||sug||Math.max(500,Math.round(sp*1.2/50)*50);
+    b.append(el("p","note",`Quanto você quer gastar no máximo em ${mesNome}, somando tudo. Até agora: ${brl(sp)}.${sug?` Pelo seu plano, a sugestão é ${brl(sug)}.`:""}`));
+    const big=el("div","bigv money",brl(val)); const rg=el("input"); rg.type="range"; rg.min="0"; rg.max=String(Math.max(2000,Math.ceil(val*2/500)*500)); rg.step="50"; rg.value=String(val); rg.id="mLimRange"; rg.setAttribute("aria-label","Limite do mês");
+    const num=inp("mLimNum","Ou digite o valor (R$)","number",val,{min:0,step:"0.01"}); num.style.cssText="font:16px var(--body);padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:var(--fg)";
+    const upd=v=>{ val=Math.max(0,+v||0); big.textContent=brl(val); }; rg.addEventListener("input",()=>{ upd(rg.value); num.value=rg.value; }); num.addEventListener("input",()=>{ upd(num.value); rg.value=num.value; });
+    const sv=el("button","btn","Salvar limite"); sv.type="button"; sv.addEventListener("click",()=>{ S.monthLimit=val||0; S.notified={}; closeSheet(); commit(); askNotifPermission(); });
+    b.append(big,rg,num,sv); }); });
+
+// ---------- Avisos no celular (notificações) ----------
+const CAP={}; function capPlugin(n){ try{ const C=window.Capacitor; if(!C||!C.isNativePlatform||!C.isNativePlatform()) return null; return CAP[n]||(CAP[n]=C.registerPlugin(n)); }catch{ return null; } }
+async function askNotifPermission(){ if(S.notifyOn===false) return false; const LN=capPlugin("LocalNotifications");
+  try{ if(LN){ let p=await LN.checkPermissions(); if(p.display!=="granted") p=await LN.requestPermissions(); return p.display==="granted"; }
+    if("Notification" in window){ if(Notification.permission==="default") await Notification.requestPermission(); return Notification.permission==="granted"; } }catch{} return false; }
+async function notifyNow(title,body){ if(S.notifyOn===false) return; const LN=capPlugin("LocalNotifications");
+  try{ if(LN){ await LN.schedule({notifications:[{id:Math.floor(Math.random()*1e9)+1,title,body,schedule:{at:new Date(Date.now()+800)}}]}); return; }
+    if("Notification" in window&&Notification.permission==="granted") new Notification(title,{body,icon:"icones/icone-192.png"}); }catch{} }
+function checkMonthAlerts(){ const L=+S.monthLimit||0; if(!L) return; const sp=monthSpent(), p=sp/L*100; S.notified=S.notified||{}; const done=S.notified[ym]||[]; let changed=false;
+  for(const lvl of [50,80,100]){ if(p>=lvl&&!done.includes(lvl)){ done.push(lvl); changed=true;
+      notifyNow(lvl>=100?"Você passou do limite do mês":`Você já usou ${lvl}% do limite do mês`, lvl>=100?`Gastou ${brl(sp)} de ${brl(L)} em ${mesNome}.`:`Gastou ${brl(sp)} de ${brl(L)}. Restam ${brl(L-sp)}.`); } }
+  if(changed){ S.notified={[ym]:done}; persist(); } }
+let billNotifIds=[], billSchedT=null;
+function scheduleBillReminders(){ clearTimeout(billSchedT); billSchedT=setTimeout(async()=>{ const LN=capPlugin("LocalNotifications"); if(!LN) return;
+  try{ if(billNotifIds.length) await LN.cancel({notifications:billNotifIds.map(id=>({id}))}); billNotifIds=[]; if(S.notifyOn===false) return;
+    const p=await LN.checkPermissions(); if(p.display!=="granted") return;
+    const list=[...S.bills.map(b=>({t:b.desc,v:b.v,d:b.date})),...S.cards.filter(c=>c.fatura>0).map(c=>({t:"Fatura "+c.name,v:c.fatura,d:nextDue(c.day)}))];
+    const notifs=[]; list.forEach((x,i)=>{ const at=new Date(x.d+"T09:00"); at.setDate(at.getDate()-1); if(at>new Date()&&notifs.length<40){ const id=900000+i; billNotifIds.push(id); notifs.push({id,title:`${x.t} vence amanhã`,body:`${brl(x.v)} em ${fmtD(x.d)}. Toque para ver.`,schedule:{at}}); } });
+    if(notifs.length) await LN.schedule({notifications:notifs}); }catch{} },800); }
+$("notifOn").addEventListener("change",async e=>{ S.notifyOn=e.target.checked; if(S.notifyOn) await askNotifPermission(); commit(); });
+
+// ---------- Planilha Excel (.xlsx) feita pelo próprio app ----------
+function crc32(u8){ let c,crc=0xffffffff; for(let n=0;n<u8.length;n++){ c=(crc^u8[n])&0xff; for(let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1; crc=(crc>>>8)^c; } return (crc^0xffffffff)>>>0; }
+function zipStore(files){ const enc=new TextEncoder(), parts=[], central=[]; let off=0;
+  for(const [name,content] of files){ const nb=enc.encode(name), data=typeof content==="string"?enc.encode(content):content, crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30)); h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint32(14,crc,true); h.setUint32(18,data.length,true); h.setUint32(22,data.length,true); h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,data);
+    const c=new DataView(new ArrayBuffer(46)); c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint32(16,crc,true); c.setUint32(20,data.length,true); c.setUint32(24,data.length,true); c.setUint16(28,nb.length,true); c.setUint32(42,off,true);
+    central.push(new Uint8Array(c.buffer),nb); off+=30+nb.length+data.length; }
+  const csize=central.reduce((a,x)=>a+x.length,0), e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,csize,true); e.setUint32(16,off,true);
+  const all=[...parts,...central,new Uint8Array(e.buffer)], out=new Uint8Array(all.reduce((a,x)=>a+x.length,0)); let p=0; all.forEach(x=>{ out.set(x,p); p+=x.length; }); return out; }
+const xesc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
+function buildXlsx(sheets){ // sheets: [{name, cols:[{h, w, money?}], rows:[[...]]}]
+  const colL=i=>{ let s=""; i++; while(i){ const m=(i-1)%26; s=String.fromCharCode(65+m)+s; i=Math.floor((i-1)/26); } return s; };
+  const files=[["[Content_Types].xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}</Types>`],
+    ["_rels/.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ["xl/workbook.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((s,i)=>`<sheet name="${xesc(s.name.slice(0,31))}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join("")}</sheets></workbook>`],
+    ["xl/_rels/workbook.xml.rels",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ["xl/styles.xml",`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00;[Red]-&quot;R$&quot; #,##0.00"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0E6B5C"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" fillId="2" applyFont="1" applyFill="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>`]];
+  sheets.forEach((s,si)=>{ const cell=(v,ci,ri,head)=>{ const ref=colL(ci)+(ri+1);
+      if(head) return `<c r="${ref}" t="inlineStr" s="1"><is><t>${xesc(v)}</t></is></c>`;
+      if(typeof v==="number"&&isFinite(v)) return `<c r="${ref}"${s.cols[ci]&&s.cols[ci].money?' s="2"':""}><v>${Math.round(v*100)/100}</v></c>`;
+      if(v==null||v==="") return ""; return `<c r="${ref}" t="inlineStr"><is><t>${xesc(v)}</t></is></c>`; };
+    const rows=[s.cols.map(c=>c.h),...s.rows]; const xml=rows.map((r,ri)=>`<row r="${ri+1}">${r.map((v,ci)=>cell(v,ci,ri,ri===0)).join("")}</row>`).join("");
+    files.push([`xl/worksheets/sheet${si+1}.xml`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${s.cols.map((c,i)=>`<col min="${i+1}" max="${i+1}" width="${c.w||14}" customWidth="1"/>`).join("")}</cols><sheetData>${xml}</sheetData></worksheet>`]); });
+  return zipStore(files);
+}
+const br=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)}`:"";
+function makeWorkbook(){
+  const accName=id=>{ const a=S.accounts.find(x=>x.id===id)||S.cards.find(x=>x.id===id); return a?a.name:""; }, mt=monthTx();
+  const ins=mt.filter(t=>t.v>0).reduce((a,t)=>a+t.v,0), outs=monthSpent();
+  const cs=catSpend();
+  return [
+    {name:"Resumo",cols:[{h:"Item",w:34},{h:"Valor",w:18,money:true}],rows:[[`Entradas de ${mesNome}`,ins],[`Saídas de ${mesNome}`,-outs],["Sobrou no mês",ins-outs],["Limite de gastos do mês",+S.monthLimit||0],["Saldo nas contas",S.accounts.reduce((a,x)=>a+x.balance,0)],["Total das faturas",S.cards.reduce((a,c)=>a+(+c.fatura||0),0)],["Contas a pagar",S.bills.reduce((a,b)=>a+b.v,0)],["Guardado (aportes)",(S.invest||[]).reduce((a,x)=>a+x.v,0)]]},
+    {name:"Movimentações",cols:[{h:"Data",w:12},{h:"Descrição",w:36},{h:"Categoria",w:16},{h:"Conta ou cartão",w:22},{h:"Tipo",w:12},{h:"Valor",w:14,money:true}],
+      rows:[...S.tx].sort((a,b)=>b.date.localeCompare(a.date)).map(t=>[br(t.date),t.desc,t.payV?"Pagamento":t.cat,accName(t.acc||t.payCard),t.payV?"Pagamento":t.v>0?"Entrada":"Gasto",t.payV?t.payV:t.v])},
+    {name:"Contas a pagar",cols:[{h:"Conta",w:32},{h:"Vencimento",w:12},{h:"Categoria",w:16},{h:"Valor",w:14,money:true}],rows:[...S.bills].sort((a,b)=>a.date.localeCompare(b.date)).map(b=>[b.desc,br(b.date),b.cat||"",b.v])},
+    {name:"Cartões",cols:[{h:"Cartão",w:26},{h:"Banco",w:16},{h:"Bandeira",w:14},{h:"Final",w:8},{h:"Limite",w:14,money:true},{h:"Fatura",w:14,money:true},{h:"Disponível",w:14,money:true},{h:"Vencimento",w:12}],rows:S.cards.map(c=>[c.name,c.bank||"",c.brand||"",c.last4||"",+c.limite||0,+c.fatura||0,Math.max(0,(+c.limite||0)-(+c.fatura||0)),br(nextDue(c.day))])},
+    {name:"Contas",cols:[{h:"Conta",w:26},{h:"Tipo",w:20},{h:"Saldo",w:14,money:true}],rows:S.accounts.map(a=>[a.name,a.kind,a.balance])},
+    {name:"Orçamentos",cols:[{h:"Categoria",w:18},{h:"Limite",w:14,money:true},{h:"Gasto no mês",w:14,money:true},{h:"Restante",w:14,money:true}],rows:Object.entries(S.budgets).map(([c,l])=>[c,+l||0,cs[c]||0,(+l||0)-(cs[c]||0)])},
+    {name:"Metas",cols:[{h:"Meta",w:26},{h:"Guardado",w:14,money:true},{h:"Objetivo",w:14,money:true},{h:"Falta",w:14,money:true},{h:"Prazo",w:12}],rows:S.goals.map(g=>[g.name,g.saved,g.target,Math.max(0,g.target-g.saved),g.by||""])},
+  ];
+}
+function b64(u8){ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
+async function saveBytes(name,u8,mime){
+  const FS=capPlugin("Filesystem"), SH=capPlugin("Share");
+  if(FS&&SH){ const r=await FS.writeFile({path:name,data:b64(u8),directory:"CACHE"}); await SH.share({title:name,files:[r.uri],dialogTitle:"Salvar ou enviar a planilha"}); return "Escolha onde salvar ou para quem enviar."; }
+  const dl=await use("downloads"); if(dl){ await dl.save({filename:name,data:new Blob([u8],{type:mime})}); return "Planilha pronta."; }
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([u8],{type:mime})); a.download=name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); return "Planilha baixada.";
+}
+document.addEventListener("click",async e=>{ const b=e.target.closest("[data-xlsx]"); if(!b||!S) return; e.preventDefault();
+  const msg=$("bkMsg"); try{ const name=`financas-${todayISO}.xlsx`; const t=await saveBytes(name,buildXlsx(makeWorkbook()),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); if(msg) msg.textContent=t; }
+  catch(err){ if(msg) msg.textContent="Não foi possível criar a planilha."; } });
 function openWallet(cardId){ const k=wItems().findIndex(x=>x.o.id===cardId); if(k>=0) wIdx=k; showTab("cartoes"); window.scrollTo(0,0); }
 
 // ---------- Gráficos ----------
