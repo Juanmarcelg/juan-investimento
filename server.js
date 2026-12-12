@@ -17,14 +17,15 @@ function loadEnv() {
 }
 loadEnv();
 const PORT = Number(process.env.PORT || 3000);
-const CLIENT_ID = process.env.PLUGGY_CLIENT_ID || "";
-const CLIENT_SECRET = process.env.PLUGGY_CLIENT_SECRET || "";
+const clean = v => String(v || "").trim().replace(/^["']|["']$/g, "").trim(); // tira espaços e aspas coladas sem querer
+const CLIENT_ID = clean(process.env.PLUGGY_CLIENT_ID);
+const CLIENT_SECRET = clean(process.env.PLUGGY_CLIENT_SECRET);
 const INCLUDE_SANDBOX = /^(1|true|sim|yes)$/i.test(process.env.PLUGGY_SANDBOX || "true");
 const API = "https://api.pluggy.ai";
 const configured = Boolean(CLIENT_ID && CLIENT_SECRET);
 const HOST = process.env.HOST || "127.0.0.1";
 // Código que o app do celular usa para falar com este servidor na internet (defina APP_TOKEN no Render)
-const APP_TOKEN = process.env.APP_TOKEN || "";
+const APP_TOKEN = clean(process.env.APP_TOKEN);
 // Endereços de onde o app pode chamar este servidor
 const ALLOWED_ORIGINS = ["https://localhost", "capacitor://localhost", "http://localhost", "https://juanmarcelg.github.io", ...(process.env.EXTRA_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean)];
 
@@ -257,7 +258,7 @@ e.respondWith(fetch(e.request).then(r=>{const cp=r.clone();caches.open(C).then(c
       if (req.method === "PUT") { const b = await readBody(req, 3e6); if (!b || typeof b.state !== "object" || !b.state) return send(res, 400, { error: "Dados inválidos" }); writeJson(stateFile(u.id), b.state); return send(res, 200, { ok: true }); }
     }
     // Open Finance
-    if (url.pathname === "/api/status") return send(res, 200, { openFinance: configured, sandbox: INCLUDE_SANDBOX });
+    if (url.pathname === "/api/status") return send(res, 200, { openFinance: configured, sandbox: INCLUDE_SANDBOX, temClientId: !!CLIENT_ID, temClientSecret: !!CLIENT_SECRET, temCodigo: !!APP_TOKEN, versao: (process.env.RENDER_GIT_COMMIT || "local").slice(0, 7) });
     if (url.pathname.startsWith("/api/")) {
       const u = currentUser(req) || tokenUser(req); if (!u) return send(res, 401, { error: APP_TOKEN ? "Código de acesso errado. Confira o código no app." : "Entre na sua conta." });
       if (!configured) return send(res, 503, { error: "Open Finance não configurado. Preencha o arquivo .env com suas chaves da Pluggy." });
