@@ -23,7 +23,8 @@ const CLIENT_SECRET = clean(process.env.PLUGGY_CLIENT_SECRET);
 const INCLUDE_SANDBOX = /^(1|true|sim|yes)$/i.test(process.env.PLUGGY_SANDBOX || "true");
 const API = "https://api.pluggy.ai";
 const configured = Boolean(CLIENT_ID && CLIENT_SECRET);
-const HOST = process.env.HOST || "127.0.0.1";
+// No Render o servidor precisa aceitar conexões de fora; no computador, só dele mesmo
+const HOST = process.env.RENDER ? "0.0.0.0" : (process.env.HOST || "127.0.0.1");
 // Código que o app do celular usa para falar com este servidor na internet (defina APP_TOKEN no Render)
 const APP_TOKEN = clean(process.env.APP_TOKEN);
 // Endereços de onde o app pode chamar este servidor
