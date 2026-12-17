@@ -1110,7 +1110,8 @@ function persist(){
     saving = saving.then(()=>api("/api/state",{state:snapshot},"PUT")).then(()=>setSaved("Salvo na sua conta"),e=>setSaved("Não foi possível salvar: "+e.message));
   } else setSaved(lsSet(snapshot) ? "Salvo neste navegador" : "Não está salvando");
 }
-function commit(){ render(); persist(); try{ checkMonthAlerts(); scheduleBillReminders(); }catch{} }
+function commit(){ render(); persist(); try{ checkMonthAlerts(); scheduleBillReminders(); syncResumoNativo(); }catch{} }
+function syncResumoNativo(){ const L=capPlugin("LeitorNotificacoes"); if(!L||!S) return; try{ L.definirResumo({limite:+S.monthLimit||0,gasto:monthSpent(),mes:ym,avisados:((S.notified||{})[ym]||[]).join(","),ligado:S.notifyOn!==false}).catch(()=>{}); }catch{} }
 
 // ---------- Contas (só no servidor próprio: node server.js) ----------
 let srv=null, authMode="signup", afterAuth="new", gInit=false;
@@ -2037,14 +2038,25 @@ function makeWorkbook(){
 }
 function b64(u8){ let s=""; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); }
 async function saveBytes(name,u8,mime){
-  const FS=capPlugin("Filesystem"), SH=capPlugin("Share");
-  if(FS&&SH){ const r=await FS.writeFile({path:name,data:b64(u8),directory:"CACHE"}); await SH.share({title:name,files:[r.uri],dialogTitle:"Salvar ou enviar a planilha"}); return "Escolha onde salvar ou para quem enviar."; }
+  const FS=capPlugin("Filesystem"), SH=capPlugin("Share"); const erros=[];
+  if(FS){
+    // 1) Abre a tela de compartilhar do Android (salvar no Drive, mandar no WhatsApp, e-mail...)
+    if(SH){ try{ const r=await FS.writeFile({path:name,data:b64(u8),directory:"CACHE"}); await SH.share({title:name,files:[r.uri],dialogTitle:"Salvar ou enviar a planilha"}); return "Escolha onde salvar ou para quem enviar a planilha."; }
+      catch(e){ const m=String(e&&(e.message||e)||""); if(/cancel/i.test(m)) return "Envio cancelado."; erros.push("compartilhar: "+m); } }
+    // 2) Salva direto na pasta Documentos do celular
+    try{ await FS.writeFile({path:name,data:b64(u8),directory:"DOCUMENTS",recursive:true}); return "Planilha salva na pasta Documentos do celular ("+name+")."; }
+    catch(e){ erros.push("documentos: "+String(e&&(e.message||e)||"")); }
+    try{ await FS.writeFile({path:"Download/"+name,data:b64(u8),directory:"EXTERNAL_STORAGE",recursive:true}); return "Planilha salva na pasta Download do celular ("+name+")."; }
+    catch(e){ erros.push("download: "+String(e&&(e.message||e)||"")); }
+    throw new Error(erros.join(" | ")||"sem detalhe");
+  }
   const dl=await use("downloads"); if(dl){ await dl.save({filename:name,data:new Blob([u8],{type:mime})}); return "Planilha pronta."; }
-  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([u8],{type:mime})); a.download=name; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },2000); return "Planilha baixada.";
+  const lnk=document.createElement("a"); lnk.href=URL.createObjectURL(new Blob([u8],{type:mime})); lnk.download=name; document.body.append(lnk); lnk.click(); setTimeout(()=>{ URL.revokeObjectURL(lnk.href); lnk.remove(); },2000); return "Planilha baixada.";
 }
-document.addEventListener("click",async e=>{ const b=e.target.closest("[data-xlsx]"); if(!b||!S) return; e.preventDefault();
-  const msg=$("bkMsg"); try{ const name=`financas-${todayISO}.xlsx`; const t=await saveBytes(name,buildXlsx(makeWorkbook()),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); if(msg) msg.textContent=t; }
-  catch(err){ if(msg) msg.textContent="Não foi possível criar a planilha."; } });
+document.addEventListener("click",async e=>{ const bt=e.target.closest("[data-xlsx]"); if(!bt||!S) return; e.preventDefault();
+  const msg=$("bkMsg"); toast("Criando a planilha…");
+  try{ const name=`financas-${todayISO}.xlsx`; const t=await saveBytes(name,buildXlsx(makeWorkbook()),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); toast(t); if(msg) msg.textContent=t; }
+  catch(err){ const t="Não consegui salvar a planilha. Mande um print desta mensagem: "+String(err&&err.message||err).slice(0,180); toast(t); if(msg) msg.textContent=t; } });
 // ---------- Gastos automáticos pelas notificações do banco (Android) ----------
 const BANCO_PKG={"br.com.intermedium":"Inter","com.picpay":"PicPay","com.nu.production":"Nubank","com.itau":"Itaú","br.com.itau":"Itaú","com.bradesco":"Bradesco","br.com.bradesco":"Bradesco","br.com.gabba.Caixa":"Caixa","br.gov.caixa":"Caixa","br.com.bb.android":"Banco do Brasil","com.santander.app":"Santander","br.com.santander":"Santander","com.c6bank.app":"C6 Bank","com.mercadopago.wallet":"Mercado Pago","com.neon":"Neon","br.com.uol.ps":"PagBank","br.com.original":"Original","com.btg":"BTG","com.xp":"XP"};
 function bancoDoPacote(p){ p=String(p||""); const k=Object.keys(BANCO_PKG).find(x=>p===x||p.startsWith(x+".")||p.startsWith(x)); return k?BANCO_PKG[k]:""; }
@@ -2098,7 +2110,9 @@ async function leitorInit(){ const L=LEITOR(); renderAuto();
     $("autoStatus").textContent=on?(S.autoNotif===false?"Permissão dada, mas o lançamento automático está desligado.":"Ligado: os gastos avisados pelo banco entram sozinhos."):"Falta a permissão. Toque no botão abaixo e ligue o Finança Jeito Simples.";
     $("autoAtivar").hidden=false; $("autoAtivar").textContent=on?"Ver permissão":"Ativar leitura das notificações";
     if(!leitorEscutando){ leitorEscutando=true; L.addListener("notificacao",it=>{ processarNotificacoes([it]); renderAuto(); }); }
-    const p=await L.pegarPendentes(); processarNotificacoes((p&&p.itens)||[]); renderAuto();
+    try{ const rn=await L.resumo(); if(rn&&rn.mes===ym&&rn.avisados){ S.notified=S.notified||{}; const ja=new Set([...(S.notified[ym]||[]),...String(rn.avisados).split(",").filter(Boolean).map(Number)]); S.notified={[ym]:[...ja]}; } }catch{}
+    const p=await L.pegarPendentes(); processarNotificacoes((p&&p.itens)||[]); renderAuto(); syncResumoNativo();
+    if(!S.askedNotif){ S.askedNotif=true; persist(); askNotifPermission(); }
   }catch(e){ $("autoStatus").textContent="Não consegui falar com o leitor de notificações."; } }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&S) leitorInit(); });
 $("autoAtivar").addEventListener("click",async()=>{ const L=LEITOR(); if(!L) return; try{ await L.abrirConfiguracoes(); }catch{} });

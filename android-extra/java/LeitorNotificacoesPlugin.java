@@ -52,6 +52,33 @@ public class LeitorNotificacoesPlugin extends Plugin {
         call.resolve();
     }
 
+    /** O app manda o limite e o gasto do mês para o aviso funcionar com o app fechado. */
+    @PluginMethod
+    public void definirResumo(PluginCall call) {
+        SharedPreferences p = getContext().getSharedPreferences(LeitorNotificacoesService.PREFS, Context.MODE_PRIVATE);
+        Double limite = call.getDouble("limite", 0.0);
+        Double gasto = call.getDouble("gasto", 0.0);
+        Boolean ligado = call.getBoolean("ligado", true);
+        p.edit()
+                .putFloat("limite", limite == null ? 0f : limite.floatValue())
+                .putFloat("gasto", gasto == null ? 0f : gasto.floatValue())
+                .putString("mes", call.getString("mes", ""))
+                .putString("avisados", call.getString("avisados", ""))
+                .putBoolean("ligado", ligado == null || ligado)
+                .apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void resumo(PluginCall call) {
+        SharedPreferences p = getContext().getSharedPreferences(LeitorNotificacoesService.PREFS, Context.MODE_PRIVATE);
+        JSObject r = new JSObject();
+        r.put("mes", p.getString("mes", ""));
+        r.put("avisados", p.getString("avisados", ""));
+        r.put("gasto", (double) p.getFloat("gasto", 0f));
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void pegarPendentes(PluginCall call) {
         JSObject r = new JSObject();
