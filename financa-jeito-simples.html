@@ -916,6 +916,22 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </ol>
     </div>
 
+    <div class="panel" id="autoPanel">
+      <h3>Gastos automáticos pelas notificações</h3>
+      <p class="note">Quando o banco avisa uma compra ou um Pix no celular ("Compra aprovada R$ 52,30 em iFood"), o app lê o aviso e lança o gasto sozinho. Só lê avisos com valor em reais. Não precisa de senha nem de código.</p>
+      <label class="tog"><span><b>Lançar sozinho</b><small id="autoStatus">Funciona só no app de Android (APK).</small></span><input type="checkbox" id="autoOn"><i></i></label>
+      <button class="btn sm" type="button" id="autoAtivar">Ativar leitura das notificações</button>
+      <details><summary>Testar com uma mensagem do banco</summary>
+        <div class="f" style="margin-top:8px">
+          <input id="autoTxt" class="wide" placeholder="Cole ou digite o aviso, ex.: Compra aprovada R$ 52,30 em IFOOD" aria-label="Texto do aviso do banco">
+          <select id="autoBanco" class="wide" aria-label="Banco do aviso"></select>
+          <button type="button" id="autoTeste">Ver como o app entende</button>
+        </div>
+        <p class="note" id="autoRes"></p>
+      </details>
+      <div class="list" id="autoLog"></div>
+    </div>
+
     <div class="panel" id="ofCfgPanel">
       <h3>Conexão com os bancos</h3>
       <p class="note">Cole aqui o endereço do seu servidor (Render) e o código de acesso. Depois, o botão "Conectar banco" aparece na tela inicial.</p>
@@ -1131,7 +1147,7 @@ async function boot(){
   if(data){ S = migrate(JSON.parse(JSON.stringify(data))); showMain(); }
   else { $("welcome").hidden = false; }
 }
-function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit().catch(()=>{}); try{ scheduleBillReminders(); }catch{} }
+function showMain(){ S=migrate(S); stopSlides(); $("welcome").hidden = true; $("auth").hidden = true; $("onb").hidden = true; $("topbar").hidden = false; $("main").hidden = false; render(); ofInit().catch(()=>{}); try{ scheduleBillReminders(); }catch{} leitorInit(); }
 
 // ---------- Visual: apresentação, olho, atalhos, filtros ----------
 let slideI=0, slideT=null, slidesWired=false;
@@ -1462,7 +1478,7 @@ function render(){
   if(!$("v-graficos").hidden) renderCharts();
   if(!$("v-cartoes").hidden) renderWallet();
   if(!$("v-fatura").hidden) renderFatura();
-  renderMonthLimit(); $("notifOn").checked = S.notifyOn!==false;
+  renderMonthLimit(); $("notifOn").checked = S.notifyOn!==false; renderAuto();
 }
 
 // ---------- Ideias: limite do dia, horas de trabalho, gastos fixos, simulador ----------
@@ -1993,6 +2009,67 @@ async function saveBytes(name,u8,mime){
 document.addEventListener("click",async e=>{ const b=e.target.closest("[data-xlsx]"); if(!b||!S) return; e.preventDefault();
   const msg=$("bkMsg"); try{ const name=`financas-${todayISO}.xlsx`; const t=await saveBytes(name,buildXlsx(makeWorkbook()),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); if(msg) msg.textContent=t; }
   catch(err){ if(msg) msg.textContent="Não foi possível criar a planilha."; } });
+// ---------- Gastos automáticos pelas notificações do banco (Android) ----------
+const BANCO_PKG={"br.com.intermedium":"Inter","com.picpay":"PicPay","com.nu.production":"Nubank","com.itau":"Itaú","br.com.itau":"Itaú","com.bradesco":"Bradesco","br.com.bradesco":"Bradesco","br.com.gabba.Caixa":"Caixa","br.gov.caixa":"Caixa","br.com.bb.android":"Banco do Brasil","com.santander.app":"Santander","br.com.santander":"Santander","com.c6bank.app":"C6 Bank","com.mercadopago.wallet":"Mercado Pago","com.neon":"Neon","br.com.uol.ps":"PagBank","br.com.original":"Original","com.btg":"BTG","com.xp":"XP"};
+function bancoDoPacote(p){ p=String(p||""); const k=Object.keys(BANCO_PKG).find(x=>p===x||p.startsWith(x+".")||p.startsWith(x)); return k?BANCO_PKG[k]:""; }
+const NAO_BANCO=/^(com\.whatsapp|org\.telegram|com\.instagram|com\.facebook|com\.google\.android\.gm|com\.microsoft\.office\.outlook|com\.twitter|com\.zhiliaoapp|com\.discord|com\.snapchat)/;
+function lerNotificacao(n){
+  if(NAO_BANCO.test(String(n.pacote||""))) return null;
+  const txt=(String(n.titulo||"")+" . "+String(n.texto||"")).replace(/\s+/g," ").trim();
+  const m=txt.match(/R\$\s?(-?\d{1,3}(?:\.\d{3})*,\d{2}|-?\d+,\d{2})/); if(!m) return null;
+  const valor=Math.round(parseFloat(m[1].replace(/\./g,"").replace(",","."))*100)/100; if(!(valor>0)) return null;
+  const low=txt.toLowerCase();
+  if(/(fatura|vence|vencimento|limite dispon|oferta|empr[eé]stimo|cashback|rendeu|rendimento|pré-aprovad|pre-aprovad|investi|cofrinho|meta|lembrete|agendad|negad|recusad|n[aã]o aprovad|cancelad)/.test(low)) return null;
+  let tipo=null;
+  if(/(voc[eê] recebeu|recebid[ao]|recebeu|caiu na conta|dep[oó]sito|estorno|reembolso|devolu[cç][aã]o)/.test(low)) tipo="entrada";
+  else if(/(compra|pagamento|pago|paga |pix enviado|pix realizado|enviou|enviado|transfer[eê]ncia|d[eé]bito|aprovad|saque|boleto|gastou)/.test(low)) tipo="gasto";
+  if(!tipo) return null;
+  const depois=txt.slice(m.index+m[0].length);
+  const pegar=re=>{ const mm=depois.match(re)||txt.match(re); return mm?mm[1]:""; };
+  let loja=pegar(/\bem\s+(?!seu\b|sua\b|o\s+cart|cart)([^.;\n]{2,45})/i)||pegar(/\b(?:para|pra)\s+(?!o\s+cart|seu\b|sua\b)([^.;\n]{2,45})/i)||pegar(/\bde\s+(?!R\$)([A-Za-zÀ-ú][^.;\n]{1,45})/i)||"";
+  loja=loja.replace(/\s*,.*$/,"").replace(/\s+(realizad|aprovad|para o cart|para seu cart|com o cart|com seu cart|no cart|no seu|na sua|cart[aã]o|final\s*\d|às?\s*\d{1,2}[:h]|com sucesso|foi\b|no cr[eé]dito|no d[eé]bito|hoje\b).*$/i,"").replace(/[*\s]+$/,"").trim();
+  const banco=bancoDoPacote(n.pacote)||(txt.match(/\b(Inter|PicPay|Nubank|Ita[uú]|Bradesco|Caixa|Santander|C6|Mercado Pago|Neon|PagBank)\b/i)||[])[1]||"";
+  if(!loja) loja=(tipo==="entrada"?"Entrada":"Gasto")+(banco?" "+banco:"");
+  const noCartao=tipo==="gasto"&&/(cart[aã]o|cr[eé]dito|compra)/.test(low)&&!/(d[eé]bito|pix|transfer)/.test(low);
+  const final=(txt.match(/final\s*(\d{4})/i)||[])[1]||"";
+  return {tipo,valor,loja:loja.slice(0,60),banco,noCartao,final};
+}
+function destinoDa(r){ const b=(r.banco||"").toLowerCase().slice(0,5);
+  if(r.noCartao){ const c=S.cards.find(x=>r.final&&x.last4===r.final)||S.cards.find(x=>b&&(x.bank||x.name).toLowerCase().includes(b)); if(c) return c.id; }
+  const a=S.accounts.find(x=>b&&(x.bank||x.name).toLowerCase().includes(b)); return a?a.id:""; }
+function toast(t){ let d=$("toast"); if(!d){ d=el("div"); d.id="toast"; d.setAttribute("role","status"); d.style.cssText="position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 16px;border-radius:14px;font:600 14px var(--body);z-index:60;max-width:90vw;box-shadow:0 8px 24px rgba(0,0,0,.3)"; document.body.append(d); } d.textContent=t; d.hidden=false; clearTimeout(d._t); d._t=setTimeout(()=>d.hidden=true,4500); }
+function processarNotificacoes(lista){ if(!S) return 0; S.notifSeen=S.notifSeen||[]; S.autoLog=S.autoLog||[]; let n=0, mudou=false;
+  for(const it of (lista||[])){ if(!it||!it.chave||S.notifSeen.includes(it.chave)) continue; S.notifSeen.push(it.chave); mudou=true;
+    if(S.autoNotif===false) continue;
+    const r=lerNotificacao(it); if(!r) continue;
+    const date=isoOf(new Date(+it.quando||Date.now()));
+    const t={id:uid(),date,desc:r.loja,cat:r.tipo==="entrada"?"Outros":guessCat(r.loja),v:r.tipo==="entrada"?r.valor:-r.valor,acc:destinoDa(r),src:"notificacao"};
+    applyTx(t); S.tx.unshift(t); S.autoLog.unshift({id:t.id,quando:+it.quando||Date.now(),banco:r.banco,desc:r.loja,v:t.v}); n++; }
+  if(!mudou) return 0;
+  S.notifSeen=S.notifSeen.slice(-400); S.autoLog=S.autoLog.slice(0,30);
+  if(n){ commit(); toast(`${n} ${n>1?"gastos lançados":"gasto lançado"} pelo aviso do banco`); } else persist();
+  return n; }
+function renderAuto(){ if(!S) return; $("autoOn").checked=S.autoNotif!==false; const L=S.autoLog||[];
+  $("autoLog").replaceChildren(...L.slice(0,10).map(a=>{ const tx=S.tx.find(t=>t.id===a.id); const und=el("button","small-btn",tx?"Desfazer":"Desfeito"); und.type="button"; und.disabled=!tx;
+    und.addEventListener("click",()=>{ const t=S.tx.find(x=>x.id===a.id); if(!t) return; undoTx(t); S.tx=S.tx.filter(x=>x!==t); commit(); toast("Lançamento desfeito."); });
+    return itemRow(a.desc,`${a.banco||"Banco"} · ${new Date(a.quando).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`,a.v,[und],a.v>0?"_in":guessCat(a.desc)); }));
+  if(!L.length) $("autoLog").replaceChildren(emptyMsg("Ainda nenhum gasto lançado pelos avisos do banco.")); }
+const LEITOR=()=>capPlugin("LeitorNotificacoes");
+let leitorEscutando=false;
+async function leitorInit(){ const L=LEITOR(); renderAuto();
+  if(!L){ $("autoStatus").textContent="Funciona só no app de Android (APK). Aqui você pode testar como o app entende os avisos."; $("autoAtivar").hidden=true; return; }
+  try{ const r=await L.ativo(); const on=!!(r&&r.ativo);
+    $("autoStatus").textContent=on?(S.autoNotif===false?"Permissão dada, mas o lançamento automático está desligado.":"Ligado: os gastos avisados pelo banco entram sozinhos."):"Falta a permissão. Toque no botão abaixo e ligue o Finança Jeito Simples.";
+    $("autoAtivar").hidden=false; $("autoAtivar").textContent=on?"Ver permissão":"Ativar leitura das notificações";
+    if(!leitorEscutando){ leitorEscutando=true; L.addListener("notificacao",it=>{ processarNotificacoes([it]); renderAuto(); }); }
+    const p=await L.pegarPendentes(); processarNotificacoes((p&&p.itens)||[]); renderAuto();
+  }catch(e){ $("autoStatus").textContent="Não consegui falar com o leitor de notificações."; } }
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&S) leitorInit(); });
+$("autoAtivar").addEventListener("click",async()=>{ const L=LEITOR(); if(!L) return; try{ await L.abrirConfiguracoes(); }catch{} });
+$("autoOn").addEventListener("change",e=>{ S.autoNotif=e.target.checked; commit(); leitorInit(); });
+$("autoBanco").replaceChildren(...[["br.com.intermedium","Inter"],["com.picpay","PicPay"],["com.nu.production","Nubank"],["com.itau","Itaú"],["com.bradesco","Bradesco"],["br.com.bb.android","Banco do Brasil"],["br.gov.caixa","Caixa"],["com.santander.app","Santander"],["com.c6bank.app","C6 Bank"],["com.mercadopago.wallet","Mercado Pago"],["outro","Outro banco"]].map(([v,l])=>{ const o=el("option",null,l); o.value=v; return o; }));
+$("autoTeste").addEventListener("click",()=>{ const r=lerNotificacao({pacote:$("autoBanco").value,titulo:"",texto:$("autoTxt").value});
+  $("autoRes").textContent=r?`Entendi: ${r.tipo==="entrada"?"entrada":"gasto"} de ${brl(r.valor)} em "${r.loja}"${r.banco?" · "+r.banco:""}${r.noCartao?" · no cartão":" · na conta"} · categoria ${r.tipo==="entrada"?"Outros":guessCat(r.loja)}.`:"Esse aviso o app ignoraria (não tem valor em R$, ou é fatura, oferta, rendimento ou compra negada). Se era um gasto de verdade, me mande o texto para eu ensinar o app."; });
 function openWallet(cardId){ const k=wItems().findIndex(x=>x.o.id===cardId); if(k>=0) wIdx=k; showTab("cartoes"); window.scrollTo(0,0); }
 
 // ---------- Gráficos ----------
@@ -2123,7 +2200,7 @@ $("rcFile").addEventListener("change",e=>{ const f=e.target.files; if(f&&f.lengt
 document.addEventListener("paste",e=>{ const files=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith("image/")); if(files.length&&S){ e.preventDefault(); readReceipts(files); } });
 
 // ---------- Importar extrato (OFX / CSV) ----------
-const KW=[["Delivery",/ifood|rappi|uber ?eats|delivery|ze delivery/i],["Compras",/shopee|amazon|mercado ?livre|mercadolivre|magalu|shein|americanas|aliexpress/i],["Transporte",/uber|\b99\b|posto|combust|shell|ipiranga|metro|onibus|estacion|pedagio/i],["Mercado",/mercado|supermerc|atacad|assai|carrefour|pao de acucar|hortifruti|sacolao/i],["Assinaturas",/netflix|spotify|prime video|disney|hbo|youtube|academia|smart ?fit|icloud|google one|deezer/i],["Restaurantes",/restaur|lanchon|padaria|cafe|burger|pizza|churrasc/i],["Saúde",/farmac|drogar|droga|hospital|clinic|laborat|unimed|hapvida/i],["Moradia",/aluguel|condom|energia|enel|cemig|light|copel|sabesp|agua|internet|vivo|claro|\btim\b/i],["Educação",/escola|curso|faculd|udemy|alura|livrar/i]];
+const KW=[["Delivery",/ifood|rappi|uber ?eats|delivery|ze delivery/i],["Compras",/shopee|amazon|mercado ?livre|mercadolivre|magalu|shein|americanas|aliexpress/i],["Transporte",/uber|\b99\b|posto|combust|shell|ipiranga|metro|onibus|estacion|pedagio/i],["Mercado",/mercado|supermerc|atacad|assai|carrefour|pao de acucar|hortifruti|sacolao/i],["Assinaturas",/netflix|spotify|prime video|disney|hbo|youtube|academia|smart ?fit|wellhub|gympass|totalpass|icloud|google one|deezer/i],["Restaurantes",/restaur|lanchon|padaria|cafe|burger|pizza|churrasc/i],["Saúde",/farmac|drogar|droga|hospital|clinic|laborat|unimed|hapvida/i],["Moradia",/aluguel|condom|energia|enel|cemig|light|copel|sabesp|agua|internet|vivo|claro|\btim\b/i],["Educação",/escola|curso|faculd|udemy|alura|livrar/i]];
 const guessCat=d=>{ const n=d.normalize("NFD").replace(/[̀-ͯ]/g,""); const k=KW.find(([,re])=>re.test(n)); return k?k[0]:"Outros"; };
 function parseOFX(txt){ const out=[]; txt.split(/<STMTTRN>/i).slice(1).forEach(b=>{ const g=tag=>{ const m=b.match(new RegExp("<"+tag+">([^<\\r\\n]*)","i")); return m?m[1].trim():""; };
   const amt=parseFloat(g("TRNAMT").replace(",",".")), d=g("DTPOSTED"); if(!isFinite(amt)||d.length<8) return;

@@ -36,6 +36,9 @@ jobs:
       - name: Criar projeto Android
         run: npx cap add android
 
+      - name: Leitor de notificações do banco
+        run: node ferramentas/android-notificacoes.js
+
       - name: Ícone e tela de abertura do Android
         run: npx capacitor-assets generate --android --iconBackgroundColor "#0B0A14" --iconBackgroundColorDark "#0B0A14" --splashBackgroundColor "#0B0A14" --splashBackgroundColorDark "#0B0A14"
 
