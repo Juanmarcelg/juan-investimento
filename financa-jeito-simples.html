@@ -401,6 +401,42 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 .fat-row .chev{color:var(--fa)}
 .fat-row .chev.mut{color:var(--muted)}
 .fat-actions{position:sticky;bottom:calc(78px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:10px;padding:12px 0;background:linear-gradient(transparent,var(--bg) 18%);margin-top:6px;z-index:4}
+/* ---------- Adicionar cartão (assistente com teclado próprio) ---------- */
+.aw{display:flex;flex-direction:column;gap:14px}
+.aw-stage{perspective:1000px;display:grid;place-items:center;padding:6px 0}
+.aw-card{width:min(100%,340px);aspect-ratio:1.586;border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden;box-shadow:0 18px 40px -18px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.3);transition:transform .8s cubic-bezier(.3,.8,.3,1),background .3s;font-family:var(--body)}
+.aw-card::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,transparent 60%);pointer-events:none}
+.aw-card .top{display:flex;justify-content:space-between;align-items:center;font:700 15px var(--display)}
+.aw-card .chip{width:42px;height:32px;border-radius:7px;background:linear-gradient(135deg,#F3D58A,#B8913A 55%,#E9C979)}
+.aw-card .num{font:600 clamp(16px,5.4vw,21px) ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.aw-card .num i{font-style:normal;opacity:.45}
+.aw-card .aw-bot{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.aw-card .aw-bot small{display:block;font-size:9px;letter-spacing:.12em;opacity:.75;text-transform:uppercase}
+.aw-card .aw-bot b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;font:600 13px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+.aw-card .brand{font:800 italic 22px var(--display)}
+.aw-card.spin{transform:rotateY(180deg) scale(.92)}
+.aw-colors{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted)}
+.aw-colors b{color:var(--fg);font-weight:600;margin-right:auto}
+.aw-colors button{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);cursor:pointer;padding:0}
+.aw-colors button[aria-pressed="true"]{outline:2px solid var(--fg);outline-offset:2px}
+.aw-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.aw-tabs button{border:0;background:none;padding:8px 2px 6px;font:600 13px var(--body);color:var(--muted);border-bottom:2px solid var(--line);cursor:pointer;text-align:left}
+.aw-tabs button[aria-current="true"]{color:var(--fg);border-color:var(--fg)}
+.aw-tabs button.ok::after{content:" ✓";color:var(--accent)}
+.aw-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface2);border-radius:16px;padding:10px}
+.aw-pad button{border:0;background:transparent;color:var(--fg);font:500 24px var(--body);padding:12px 0;border-radius:12px;cursor:pointer}
+.aw-pad button:active,.aw-pad button:hover{background:var(--line)}
+.aw-main{width:100%;font:700 16px var(--body);padding:15px;border-radius:14px;border:0;background:var(--fg);color:var(--bg);cursor:pointer}
+.aw-main:disabled{opacity:.35;cursor:default}
+.aw-err{color:var(--bad);font-size:13px;min-height:1em;margin:0}
+.aw-steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.aw-steps div{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--muted)}
+.aw-steps i{height:4px;border-radius:2px;background:var(--line);overflow:hidden;position:relative}
+.aw-steps i::after{content:"";position:absolute;inset:0;width:0;background:var(--fg);transition:width .8s ease}
+.aw-steps .on i::after{width:100%}
+.aw-msg{text-align:center;display:flex;flex-direction:column;gap:4px}
+.aw-msg b{font:700 18px var(--display)}
+.aw-msg span{color:var(--muted);font-size:14px}
 /* ---------- Pilha de cartões na tela inicial ---------- */
 .pile{display:flex;flex-direction:column;position:relative}
 .pstrip{height:54px;margin-bottom:-14px;border-radius:18px 18px 0 0;padding:10px 18px 0;display:flex;justify-content:space-between;align-items:flex-start;font:600 12px var(--body);letter-spacing:.06em;cursor:pointer;border:0;width:100%;text-align:left;position:relative;box-shadow:0 -6px 16px -10px rgba(0,0,0,.5);transition:transform .2s}
@@ -1745,8 +1781,8 @@ $("waBill").addEventListener("click",()=>{ const it=curItem(); if(!it) return; i
     else { kv.append(el("span",null,"Saldo"),el("b","money",brl(o.balance))); b.append(kv); }
     b.append(el("h3",null,"Movimentações de "+mesNome)); const l=el("div","list");
     l.append(...(list.length?list.map(t=>itemRow(t.desc,fmtD(t.date)+" · "+t.cat,t.note?null:t.v,null,t.v>0?"_in":t.cat)):[emptyMsg("Nada lançado neste mês.")])); b.append(l); }); });
-function openEditor(it,origin){
-  const isNew=!it; const o=it?{...it.o}:{finish:"banco",brand:"",tier:""}; let t=it?it.t:"card"; if(t==="acc"&&!o.kind) o.kind="Conta corrente";
+function openEditor(it,origin,startKind){
+  const isNew=!it; const o=it?{...it.o}:{finish:"banco",brand:"",tier:""}; let t=it?it.t:(startKind?"acc":"card"); if(startKind&&!it) o.kind=startKind; if(t==="acc"&&!o.kind) o.kind="Conta corrente";
   openSheet(isNew?"Adicionar cartão ou conta":"Editar "+wTitle(it),b=>{
     const pv=el("div","preview-card"); b.append(pv);
     const seg=el("div","seg"); [["card","Crédito"],["Conta corrente","Conta corrente"],["Poupança","Poupança"]].forEach(([v,l])=>{ const lab=el("label"); const r=el("input"); r.type="radio"; r.name="edType"; r.value=v;
@@ -1798,13 +1834,13 @@ function openEditor(it,origin){
       preview(); }
     draw(); });
 }
-$("wAdd").addEventListener("click",()=>openEditor()); $("wAdd2").addEventListener("click",()=>openEditor());
+$("wAdd").addEventListener("click",()=>openAddCard("cartoes")); $("wAdd2").addEventListener("click",()=>openAddCard("cartoes"));
 // Pilha de cartões na tela inicial (como no vídeo): tiras dos outros cartões em cima, o escolhido na frente
 let pileSel=null, pileNew=null;
 function brandShort(o){ return o.brand?(o.brand==="American Express"?"AMEX":o.brand.toUpperCase()):""; }
 function renderPile(){
   const box=$("cards"); const items=wItems();
-  if(!items.length){ const e=el("div","pile-empty"); e.append(el("span",null,"Nenhum cartão ainda.")); const b=el("button","addpill"); b.type="button"; const i=el("i",null,"+"); b.append(i,"Adicionar cartão"); b.addEventListener("click",()=>openEditor(null,"inicio")); e.append(b); box.replaceChildren(e); return; }
+  if(!items.length){ const e=el("div","pile-empty"); e.append(el("span",null,"Nenhum cartão ainda.")); const b=el("button","addpill"); b.type="button"; const i=el("i",null,"+"); b.append(i,"Adicionar cartão"); b.addEventListener("click",()=>openAddCard("inicio")); e.append(b); box.replaceChildren(e); return; }
   let front=items.find(x=>x.o.id===pileSel)||items[0]; pileSel=front.o.id;
   const others=items.filter(x=>x!==front).slice(-4);
   const nodes=others.map(it=>{ const st=finishStyle(it.o); const s=el("button","pstrip"+(it.o.id===pileNew?" slidein":"")); s.type="button"; s.style.background=st.bg; s.style.color=st.fg;
@@ -1817,7 +1853,7 @@ function renderPile(){
   const R=el("div","exp"); if(isCard){ R.append(el("small",null,"Fatura"),el("b","money",brl(o.fatura)),el("small",null,"vence "+fmtD(nextDue(o.day)))); } else R.append(el("small",null,o.kind||""));
   mid.append(L,R);
   const bot=el("div","bot"); const who=el("div"); who.append(el("small",null,o.cname||(isCard?"Cartão de crédito":"Conta")),el("b",null,o.bank||o.name));
-  const add=el("button","addpill"); add.type="button"; add.append(el("i",null,"+"),"Adicionar cartão"); add.addEventListener("click",e=>{ e.stopPropagation(); openEditor(null,"inicio"); });
+  const add=el("button","addpill"); add.type="button"; add.append(el("i",null,"+"),"Adicionar cartão"); add.addEventListener("click",e=>{ e.stopPropagation(); openAddCard("inicio"); });
   bot.append(who,add); f.append(top,mid,bot);
   if(o.paused){ const fr=el("div","frost"); fr.style.cssText="position:absolute;inset:0;display:grid;place-items:center;backdrop-filter:blur(3px);background:rgba(200,215,235,.25)"; const s=el("span"); s.style.cssText="background:rgba(20,22,30,.75);color:#fff;padding:6px 12px;border-radius:999px;font:600 12px var(--body)"; s.textContent="Pausado"; fr.append(s); f.append(fr); }
   const go=()=>isCard?openFatura(o.id):openWallet(o.id); f.setAttribute("aria-label",(isCard?"Abrir a fatura do ":"Abrir ")+wTitle(front));
@@ -2070,6 +2106,69 @@ $("autoOn").addEventListener("change",e=>{ S.autoNotif=e.target.checked; commit(
 $("autoBanco").replaceChildren(...[["br.com.intermedium","Inter"],["com.picpay","PicPay"],["com.nu.production","Nubank"],["com.itau","Itaú"],["com.bradesco","Bradesco"],["br.com.bb.android","Banco do Brasil"],["br.gov.caixa","Caixa"],["com.santander.app","Santander"],["com.c6bank.app","C6 Bank"],["com.mercadopago.wallet","Mercado Pago"],["outro","Outro banco"]].map(([v,l])=>{ const o=el("option",null,l); o.value=v; return o; }));
 $("autoTeste").addEventListener("click",()=>{ const r=lerNotificacao({pacote:$("autoBanco").value,titulo:"",texto:$("autoTxt").value});
   $("autoRes").textContent=r?`Entendi: ${r.tipo==="entrada"?"entrada":"gasto"} de ${brl(r.valor)} em "${r.loja}"${r.banco?" · "+r.banco:""}${r.noCartao?" · no cartão":" · na conta"} · categoria ${r.tipo==="entrada"?"Outros":guessCat(r.loja)}.`:"Esse aviso o app ignoraria (não tem valor em R$, ou é fatura, oferta, rendimento ou compra negada). Se era um gasto de verdade, me mande o texto para eu ensinar o app."; });
+// ---------- Adicionar cartão (como no vídeo: cartão ao vivo, teclado próprio, etapas) ----------
+function luhnOk(d){ let s=0, dbl=false; for(let i=d.length-1;i>=0;i--){ let n=+d[i]; if(dbl){ n*=2; if(n>9) n-=9; } s+=n; dbl=!dbl; } return d.length>=13&&s%10===0; }
+const AW_CORES=[["banco","Cor do banco",null],["preto","Grafite","#2A2A2E"],["verde","Verde","#0F5C45"],["prata","Prata","#C9CDD3"],["dourado","Dourado","#D8BC7E"],["roxo","Roxo","#6A3FD8"]];
+function openAddCard(origin){
+  let num="", exp="", nome="", step=0; const o={finish:"verde",bank:"",cname:"",limite:"",fatura:"",day:""}; const done=[false,false,false,false];
+  const reqLen=()=>num.startsWith("34")||num.startsWith("37")?15:16;
+  openSheet("Adicionar cartão",b=>{
+    const wrap=el("div","aw"); b.append(wrap);
+    const stage=el("div","aw-stage"), card=el("div","aw-card"); stage.append(card);
+    const colors=el("div","aw-colors"); const colorName=el("b");
+    const tabs=el("div","aw-tabs"); const body=el("div"); const err=el("p","aw-err"); const main=el("button","aw-main"); main.type="button";
+    const alt=el("button","link","Adicionar conta corrente ou poupança"); alt.type="button"; alt.style.alignSelf="center"; alt.addEventListener("click",()=>openEditor(null,origin,"Conta corrente"));
+    wrap.append(stage,colors,tabs,body,err,main,alt);
+    const cardData=()=>({...o,brand:detectBrand(num)||"",tier:o.tier||""});
+    function drawCard(){ const st=finishStyle(cardData()); card.style.background=st.bg; card.style.color=st.fg; card.replaceChildren();
+      const top=el("div","top"); top.append(el("span",null,o.bank||"Seu cartão"),Object.assign(el("span"),{innerHTML:NFC_SVG}));
+      const groups=reqLen()===15?[4,6,5]:[4,4,4,4]; let k=0; const n=el("div","num");
+      groups.forEach((g,gi)=>{ const part=num.slice(k,k+g); k+=g; n.append(part); if(part.length<g){ const ph=el("i",null,"•".repeat(g-part.length)); n.append(ph); } if(gi<groups.length-1) n.append(" "); });
+      const bot=el("div","aw-bot"); const L=el("div"); L.append(el("small",null,"Validade"),el("b",null,(exp.slice(0,2)||"MM")+"/"+(exp.slice(2,4)||"AA"))); const N=el("div"); N.append(el("small",null,"Nome"),el("b",null,(nome||"SEU NOME").slice(0,22)));
+      const br=el("div","brand",brandShort(cardData())||""); bot.append(L,N,br);
+      card.append(top,el("i","chip"),n,bot); }
+    function drawColors(){ colors.replaceChildren(el("span",null,"Cor"),colorName); colorName.textContent=AW_CORES.find(c=>c[0]===o.finish)[1];
+      AW_CORES.forEach(([k,l,c])=>{ const bt=el("button"); bt.type="button"; bt.title=l; bt.setAttribute("aria-label","Cor "+l); bt.setAttribute("aria-pressed",String(o.finish===k)); bt.style.background=c||(BANK_COLOR[o.bank]||"#5B3FD9"); bt.addEventListener("click",()=>{ o.finish=k; drawCard(); drawColors(); }); colors.append(bt); }); }
+    const NOMES=["Número","Validade","Nome","Detalhes"];
+    function drawTabs(){ tabs.replaceChildren(...NOMES.map((t,i)=>{ const bt=el("button",done[i]?"ok":null,t); bt.type="button"; bt.setAttribute("aria-current",String(i===step)); bt.addEventListener("click",()=>{ if(i<=firstOpen()){ step=i; draw(); } }); return bt; })); }
+    const firstOpen=()=>{ const i=done.indexOf(false); return i<0?3:i; };
+    function pad(onKey){ const p=el("div","aw-pad"); ["1","2","3","4","5","6","7","8","9","","0","⌫"].forEach(k=>{ const bt=el("button",null,k); bt.type="button"; if(!k){ bt.disabled=true; bt.style.visibility="hidden"; } bt.setAttribute("aria-label",k==="⌫"?"Apagar":k); bt.addEventListener("click",()=>onKey(k)); p.append(bt); }); return p; }
+    function validar(){ err.textContent="";
+      if(step===0){ if(num.length<reqLen()) return false; if(!luhnOk(num)){ err.textContent="Esse número não parece de um cartão de verdade. Confira os dígitos."; return false; } return true; }
+      if(step===1){ if(exp.length<4) return false; const mm=+exp.slice(0,2), aa=2000+(+exp.slice(2)); if(mm<1||mm>12){ err.textContent="O mês precisa ser de 01 a 12."; return false; } if(new Date(aa,mm,0)<new Date(now.getFullYear(),now.getMonth(),1)){ err.textContent="Essa validade já passou."; return false; } return true; }
+      if(step===2) return true;
+      if(step===3){ if(!o.bank){ return false; } if(!(+o.limite>0)) return false; const D=parseInt(o.day); if(!(D>=1&&D<=31)) return false; if(+o.fatura>+o.limite){ err.textContent="A fatura está maior que o limite."; return false; } return true; } }
+    function digitTo(field,max){ return k=>{ let v=field==="num"?num:exp; if(k==="⌫") v=v.slice(0,-1); else if(/\d/.test(k)&&v.length<max) v+=k; if(field==="num") num=v; else exp=v; drawCard(); main.disabled=!validar(); if(main.disabled===false&&((field==="num"&&num.length===reqLen())||(field==="exp"&&exp.length===4))) setTimeout(()=>{ if(validar()){ done[step]=true; step++; draw(); } },250); }; }
+    let keyHandler=null;
+    function draw(){ drawCard(); drawColors(); drawTabs(); body.replaceChildren(); err.textContent="";
+      if(keyHandler){ document.removeEventListener("keydown",keyHandler); keyHandler=null; }
+      if(step===0||step===1){ const on=step===0?digitTo("num",19):digitTo("exp",4); body.append(pad(on)); keyHandler=e=>{ if($("sheet").hidden){ document.removeEventListener("keydown",keyHandler); return; } if(/^\d$/.test(e.key)){ on(e.key); e.preventDefault(); } else if(e.key==="Backspace"){ on("⌫"); e.preventDefault(); } }; document.addEventListener("keydown",keyHandler);
+        body.append(el("p","note",step===0?"O app usa o número só para descobrir a bandeira e guarda apenas os 4 últimos dígitos.":"Mês e ano, como está no cartão (ex.: 0829).")); }
+      if(step===2){ const i=inp("awNome","Nome como está no cartão (opcional)","text",nome,{maxLength:26,autocomplete:"off"}); i.style.cssText="font:16px var(--body);padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--surface2);color:var(--fg);width:100%;text-transform:uppercase"; i.addEventListener("input",()=>{ nome=i.value.toUpperCase(); drawCard(); }); body.append(i); setTimeout(()=>i.focus(),50); }
+      if(step===3){ const f=el("div","f"); f.style.marginTop="0";
+        const bs=el("select"); bs.id="awBank"; bs.className="wide"; bs.setAttribute("aria-label","Banco"); bs.append(...[["","Banco do cartão"],...BANKS.filter(x=>x!=="Dinheiro vivo").map(x=>[x,x]),["Outro","Outro"]].map(([v,l])=>{ const op=el("option",null,l); op.value=v; return op; })); bs.value=o.bank;
+        const cn=inp("awCname","Nome do cartão (ex.: Gold, Black)","text",o.cname,{maxLength:30}); cn.className="wide";
+        const li=inp("awLim","Limite total (R$)","number",o.limite,{min:0,step:"0.01"}), fa=inp("awFat","Fatura atual (R$)","number",o.fatura,{min:0,step:"0.01"}), dy=inp("awDay","Dia do vencimento","number",o.day,{min:1,max:31}); dy.className="wide";
+        bs.addEventListener("change",()=>{ o.bank=bs.value; if(o.finish==="verde"&&BANK_COLOR[o.bank]) o.finish="banco"; drawCard(); drawColors(); main.disabled=!validar(); });
+        [[cn,"cname"],[li,"limite"],[fa,"fatura"],[dy,"day"]].forEach(([e,k])=>e.addEventListener("input",()=>{ o[k]=e.value; drawCard(); main.disabled=!validar(); }));
+        f.append(bs,cn,li,fa,dy); body.append(f); }
+      main.textContent=step<3?"Continuar":"Adicionar cartão"; main.disabled=!validar(); }
+    main.addEventListener("click",()=>{ if(!validar()) return; done[step]=true; if(step<3){ step++; draw(); return; } finalizar(); });
+    function finalizar(){ if(keyHandler) document.removeEventListener("keydown",keyHandler);
+      const brand=detectBrand(num), last4=num.slice(-4); num=""; // o número completo é apagado aqui
+      const bank=o.bank==="Outro"?"":o.bank, cn=String(o.cname||"").trim().slice(0,30);
+      const card2={id:uid(),name:cn?`${bank} ${cn}`.trim():(bank?"Cartão "+bank:"Cartão "+(brand||"novo")),bank,cname:cn,brand,last4,finish:o.finish,tier:"",limite:+o.limite,fatura:+o.fatura||0,day:Math.min(31,Math.max(1,parseInt(o.day)||10))};
+      colors.remove(); tabs.remove(); body.replaceChildren(); err.remove(); alt.remove(); main.disabled=true; main.textContent="Adicionando…";
+      const msg=el("div","aw-msg"); const t1=el("b"), t2=el("span"); msg.append(t1,t2);
+      const steps=el("div","aw-steps"); const S3=["Conferir","Bandeira","Proteger"].map(n=>{ const d=el("div"); d.append(el("i"),el("span",null,n)); steps.append(d); return d; });
+      body.append(msg,steps); drawCard();
+      const fases=[["Conferindo o número","Os dígitos formam um cartão válido."],[`Reconhecendo a bandeira`,brand?`Cartão ${brand}.`:"Bandeira não identificada."],["Protegendo seus dados","Guardando só o final •••• "+last4+". O número completo foi apagado."]];
+      fases.forEach(([a,c],i)=>setTimeout(()=>{ t1.textContent=a; t2.textContent=c; S3[i].classList.add("on"); if(i===2) card.classList.add("spin"); },i*1100));
+      setTimeout(()=>{ card.classList.remove("spin"); t1.textContent="✓ Cartão adicionado"; t2.textContent=`${card2.name} •••• ${last4} já está na sua carteira.`;
+        S.cards.push(card2); pileSel=card2.id; pileNew=card2.id; wIdx=S.cards.length-1; persist();
+        main.disabled=false; main.textContent="Concluir"; main.onclick=()=>{ closeSheet(); if(origin==="cartoes"){ showTab("cartoes"); } else { showTab("inicio"); setTimeout(()=>$("cardPanel").scrollIntoView({behavior:"smooth",block:"start"}),40); } commit(); pileNew=null; }; },3500); }
+    draw(); });
+}
 function openWallet(cardId){ const k=wItems().findIndex(x=>x.o.id===cardId); if(k>=0) wIdx=k; showTab("cartoes"); window.scrollTo(0,0); }
 
 // ---------- Gráficos ----------
@@ -2163,17 +2262,64 @@ function chartMonths(){
 }
 
 // ---------- Comprovantes (IA lê a imagem) ----------
+// ---------- Comprovante sem a IA do Claude: o próprio aparelho lê o texto da foto ----------
+let ocrScript=null;
+function carregarOCR(){ if(window.Tesseract) return Promise.resolve(); if(ocrScript) return ocrScript;
+  ocrScript=new Promise((ok,fail)=>{ const sc=document.createElement("script"); sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"; sc.onload=ok; sc.onerror=()=>{ ocrScript=null; fail(new Error("offline")); }; document.head.append(sc); });
+  return ocrScript; }
+const MESES3={jan:1,fev:2,mar:3,abr:4,mai:5,jun:6,jul:7,ago:8,set:9,out:10,nov:11,dez:12};
+function lerComprovanteTexto(T){
+  T=String(T||"").replace(/\r/g,""); const lines=T.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); const low=T.toLowerCase();
+  const num=x=>parseFloat(x.replace(/[^\d,]/g,"").replace(",","."));
+  const cands=[]; const re=/R\s?\$\s*([\d.]{1,9},\d{2})/gi; let m; while((m=re.exec(T))) cands.push({v:num(m[1]),i:m.index});
+  if(!cands.length){ const m2=T.match(/(?:valor|total|pago)[^\d\n]{0,20}([\d.]{1,9},\d{2})/i); if(m2) cands.push({v:num(m2[1]),i:m2.index}); }
+  const pref=cands.find(c=>/(valor|total|pago|transfer|pix)[^\n]{0,30}$/i.test(T.slice(Math.max(0,c.i-45),c.i)))||cands[0];
+  const valor=pref&&pref.v>0?Math.round(pref.v*100)/100:0;
+  let date=""; const d1=T.match(/\b(\d{2})\/(\d{2})\/(\d{4}|\d{2})\b/); if(d1){ const y=d1[3].length===2?"20"+d1[3]:d1[3]; date=`${y}-${d1[2]}-${d1[1]}`; }
+  else { const d2=low.match(/\b(\d{1,2})\s+(?:de\s+)?(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?\s+(?:de\s+)?(\d{4})/); if(d2) date=`${d2[3]}-${pad(MESES3[d2[2]])}-${pad(+d2[1])}`; }
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||isNaN(new Date(date+"T12:00"))) date=todayISO;
+  const chave=/^(para|destino|destinat[aá]rio|recebedor|favorecido|benefici[aá]rio|quem recebeu|nome do recebedor|estabelecimento|loja|empresa|pago a|enviado para|de)\b\s*:?\s*/i;
+  let desc=""; for(let i=0;i<lines.length&&!desc;i++){ if(chave.test(lines[i])){ const rest=lines[i].replace(chave,"").trim(); desc=rest&&!/^r\$/i.test(rest)?rest:(lines[i+1]&&!/r\$|cpf|cnpj|\d{2}\/\d{2}/i.test(lines[i+1])?lines[i+1]:""); } }
+  if(!desc){ const cab=lines.find(l=>/[A-Za-zÀ-ú]{3}/.test(l)&&!/(comprovante|transfer|pix|pagamento|valor|data|hora|banco|ag[eê]ncia|conta|cpf|cnpj|autentica|r\$)/i.test(l)); desc=cab||"Comprovante"; }
+  desc=desc.replace(/\b(cpf|cnpj)\b.*$/i,"").replace(/[*•]+/g,"").trim().slice(0,60)||"Comprovante";
+  const tipo=/(voc[eê] recebeu|pix recebido|transfer[eê]ncia recebida|recebimento|dep[oó]sito recebido)/.test(low)?"entrada":"gasto";
+  return {valor,date,desc,tipo};
+}
+async function lerComprovanteNoAparelho(files,status){
+  const out=$("rcOut"); const file=files[0];
+  status.textContent="Lendo a imagem aqui no celular… (na primeira vez demora um pouco, precisa de internet)";
+  let texto="";
+  try{ await carregarOCR(); const w=await Tesseract.createWorker("por",1,{logger:m=>{ if(m.status==="recognizing text") status.textContent=`Lendo a imagem… ${Math.round(m.progress*100)}%`; }});
+    try{ texto=(await w.recognize(file)).data.text||""; } finally{ try{ await w.terminate(); }catch{} } }
+  catch(e){ status.textContent="Não consegui ler a imagem. Confira a internet e tente de novo, ou lance o gasto à mão logo abaixo."; return; }
+  const r=lerComprovanteTexto(texto);
+  status.textContent=r.valor?"Confira o que eu li e toque em Lançar:":"Não achei o valor na imagem. Preencha o que faltar e toque em Lançar:";
+  const f=el("div","f"); f.style.marginTop="0";
+  const tp=el("select"); tp.id="ocrTipo"; tp.setAttribute("aria-label","Tipo"); tp.append(...[["gasto","Gasto"],["entrada","Entrada"]].map(([v,l])=>{ const o=el("option",null,l); o.value=v; return o; })); tp.value=r.tipo;
+  const de=inp("ocrDesc","Descrição","text",r.desc,{maxLength:60}); de.className="wide";
+  const va=inp("ocrVal","Valor (R$)","number",r.valor||"",{min:0,step:"0.01"});
+  const da=inp("ocrData","Data","date",r.date);
+  const ca=el("select"); ca.id="ocrCat"; ca.setAttribute("aria-label","Categoria"); ca.append(...CATS.map(c=>{ const o=el("option",null,c); o.value=c; return o; })); ca.value=guessCat(r.desc);
+  const ok=el("button",null,"Lançar"); ok.type="button"; ok.style.gridColumn="1/3";
+  const cancel=el("button","link","Cancelar"); cancel.type="button"; cancel.style.cssText="grid-column:1/3;justify-self:center;background:none;color:var(--muted)";
+  f.append(de,va,da,tp,ca,ok,cancel); out.append(f);
+  cancel.addEventListener("click",()=>out.replaceChildren());
+  ok.addEventListener("click",()=>{ const v=Math.round((+va.value||0)*100)/100; if(!(v>0)){ status.textContent="Coloque o valor para lançar."; return; }
+    const t={id:uid(),date:da.value||todayISO,desc:(de.value.trim()||"Comprovante").slice(0,80),cat:tp.value==="entrada"?"Outros":ca.value,v:tp.value==="entrada"?v:-v,acc:$("rcAcc").value,src:"comprovante"};
+    if(S.tx.some(x=>x.date===t.date&&x.v===t.v&&x.desc.toLowerCase()===t.desc.toLowerCase())){ status.textContent="Esse lançamento já estava no app."; return; }
+    applyTx(t); S.tx.unshift(t); commit(); out.replaceChildren(el("p","note",`Lançado: ${t.desc} · ${brl(t.v)} · ${fmtD(t.date)}.`)); toast("Comprovante lançado"); });
+}
 async function readReceipts(fileList){
   if(!S) return;
   let files=[...fileList].filter(f=>/^image\/(jpeg|png|webp|gif)$/.test(f.type));
   showTab("gastos");
-  const out=$("rcOut"); const status=el("p","note"); out.prepend(status);
+  const out=$("rcOut"); const status=el("p","note"); out.replaceChildren(status);
   if(!files.length){ status.textContent="Envie uma imagem (foto ou print). Se tiver um PDF, abra e tire um print da tela."; return; }
   status.textContent = `Lendo ${files.length>1?files.length+" imagens":"o comprovante"}…`;
   const sample=await sampleP;
-  if(!sample){ status.textContent="A leitura de comprovante funciona quando o app é aberto no Claude."; return; }
+  if(!sample){ return lerComprovanteNoAparelho(files,status); }
   const lim=await sample.limits().catch(()=>null);
-  if(!lim||!lim.images){ status.textContent="Aqui não dá para enviar imagens para a IA. Abra o app no Claude pelo navegador ou pelo aplicativo."; return; }
+  if(!lim||!lim.images){ return lerComprovanteNoAparelho(files,status); }
   files=files.slice(0,lim.images.maxCount);
   const prompt=`As imagens são comprovantes (Pix, TED, boleto, cartão), notas fiscais, recibos ou prints de extrato bancário de uma pessoa no Brasil. Extraia CADA movimentação financeira que aparece. Responda só com um array JSON de objetos {"tipo":"gasto"|"entrada","descricao":string curta (estabelecimento, ou quem recebeu/pagou),"valor":número positivo em reais,"data":"AAAA-MM-DD","categoria":uma de ${JSON.stringify(CATS)}}. Pix ou pagamento que a pessoa fez = gasto; dinheiro que ela recebeu = entrada. Se o ano não aparecer, use ${now.getFullYear()}. Se a data não aparecer, use ${todayISO}. Se nada for financeiro, responda []. Exemplo: [{"tipo":"gasto","descricao":"Mercado Bom Preço","valor":87.5,"data":"${todayISO}","categoria":"Mercado"}]`;
   try{
