@@ -728,7 +728,8 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       </details>
     </div>
     <div class="panel">
-      <div class="panel-head"><h3>Contas a pagar</h3><label class="link" for="impBills" style="cursor:pointer">Importar contas ›</label></div>
+      <div class="panel-head"><h3>Contas a pagar</h3><span style="display:flex;gap:12px"><label class="link" for="ctFoto2" style="cursor:pointer">Ler pela foto ›</label><label class="link" for="impBills" style="cursor:pointer">Importar ›</label></span></div>
+      <input id="ctFoto2" type="file" accept="image/*" hidden>
       <input id="impBills" type="file" accept=".json,application/json" hidden>
       <p class="note" id="billsMsg" aria-live="polite"></p>
       <div class="list" id="bills"></div>
@@ -1048,6 +1049,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
         <button class="small-btn" id="redoOnb" type="button">Refazer meu plano</button>
         <button class="small-btn" id="installBtn" type="button" hidden>Instalar no computador</button>
         <button class="small-btn" type="button" data-xlsx="1">Planilha Excel (.xlsx)</button>
+        <button class="small-btn danger" id="zerarBtn" type="button">Zerar tudo e começar do zero</button>
         <button class="small-btn danger" id="logoutBtn" type="button" hidden>Sair da conta</button>
       </div>
       <p class="note" id="bkMsg"></p>
@@ -1062,6 +1064,8 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
         <p>Como posso te ajudar hoje?</p>
       </div>
       <div class="sugg" id="chips"></div>
+      <label class="upl wide" for="ctFoto" style="font-weight:600;margin-bottom:10px">Mandar foto ou print de uma conta (boleto, luz, água, fatura)</label>
+      <input id="ctFoto" type="file" accept="image/*" hidden>
       <div class="chat" id="chat" aria-live="polite"></div>
       <form id="askForm">
         <input id="askInput" placeholder="Pergunte sobre seu dinheiro…" autocomplete="off" aria-label="Sua pergunta">
@@ -2038,7 +2042,8 @@ function scheduleBillReminders(){ clearTimeout(billSchedT); billSchedT=setTimeou
   try{ if(billNotifIds.length) await LN.cancel({notifications:billNotifIds.map(id=>({id}))}); billNotifIds=[]; if(S.notifyOn===false) return;
     const p=await LN.checkPermissions(); if(p.display!=="granted") return;
     const list=[...S.bills.map(b=>({t:b.desc,v:b.v,d:b.date})),...S.cards.filter(c=>c.fatura>0).map(c=>({t:"Fatura "+c.name,v:c.fatura,d:nextDue(c.day)}))];
-    const notifs=[]; list.forEach((x,i)=>{ const at=new Date(x.d+"T09:00"); at.setDate(at.getDate()-1); if(at>new Date()&&notifs.length<40){ const id=900000+i; billNotifIds.push(id); notifs.push({id,title:`${x.t} vence amanhã`,body:`${brl(x.v)} em ${fmtD(x.d)}. Toque para ver.`,schedule:{at}}); } });
+    const notifs=[]; list.forEach((x,i)=>{ const at=new Date(x.d+"T09:00"); at.setDate(at.getDate()-1); if(at>new Date()&&notifs.length<40){ const id=900000+i; billNotifIds.push(id); notifs.push({id,title:`${x.t} vence amanhã`,body:`${brl(x.v)} em ${fmtD(x.d)}. Toque para ver.`,schedule:{at}}); }
+      const hoje=new Date(x.d+"T08:00"); if(hoje>new Date()&&notifs.length<40){ const id2=950000+i; billNotifIds.push(id2); notifs.push({id:id2,title:`${x.t} vence hoje`,body:`Pague ${brl(x.v)} hoje para não ter juros e multa.`,schedule:{at:hoje}}); } });
     if(notifs.length) await LN.schedule({notifications:notifs}); }catch{} },800); }
 $("notifOn").addEventListener("change",async e=>{ S.notifyOn=e.target.checked; if(S.notifyOn) await askNotifPermission(); commit(); });
 
@@ -2606,6 +2611,87 @@ $("impFile").addEventListener("change",async e=>{
   $("impOut").textContent=`Importei ${added} movimentaç${added===1?"ão":"ões"}${dup?` (${dup} repetidas ignoradas)`:""}. O saldo da conta não muda com a importação: confira e ajuste se precisar.`;
 });
 
+// ---------- Zerar tudo ----------
+let zerarArmado=false;
+$("zerarBtn").addEventListener("click",()=>{
+  if(!zerarArmado){ zerarArmado=true; $("zerarBtn").textContent="Toque de novo: apaga contas, cartões, gastos, metas e valores"; setTimeout(()=>{ zerarArmado=false; $("zerarBtn").textContent="Zerar tudo e começar do zero"; },5000); return; }
+  zerarArmado=false; $("zerarBtn").textContent="Zerar tudo e começar do zero";
+  const manter={name:S.name, notifyOn:S.notifyOn, askedNotif:S.askedNotif, autoNotif:S.autoNotif, notifSeen:S.notifSeen};
+  S=Object.assign(emptyState(),manter); S.monthLimit=0; S.notified={}; S.autoLog=[];
+  commit(); showTab("inicio"); window.scrollTo(0,0); toast("Tudo zerado. Agora é só cadastrar suas contas do mês.");
+});
+
+// ---------- Conta pela foto (boleto, luz, água, fatura) ----------
+const EMPRESAS=[[/enel|cemig|light\b|copel|celesc|coelba|celpe|cosern|energisa|equatorial|neoenergia|energia el[eé]trica|conta de luz|cpfl/i,"Luz"],[/sabesp|cedae|copasa|sanepar|embasa|compesa|caesb|saneamento|[aá]gua e esgoto|conta de [aá]gua/i,"Água"],
+  [/fatura[^\n]{0,40}(nubank|inter|picpay|ita[uú]|bradesco|santander|caixa|c6)|(nubank|inter|picpay|ita[uú]|bradesco|santander|caixa|c6)[^\n]{0,40}fatura/i,null],
+  [/\bclaro\b|\bvivo\b|\btim\b|\boi\b|internet|banda larga|telefonia/i,"Internet/Telefone"],[/comg[aá]s|naturgy|g[aá]s canalizado/i,"Gás"],[/condom[ií]nio/i,"Condomínio"],[/aluguel|imobili[aá]ria/i,"Aluguel"],
+  [/ipva|detran/i,"IPVA/Detran"],[/iptu|prefeitura/i,"IPTU"],[/escola|col[eé]gio|faculdade|mensalidade/i,"Mensalidade"]];
+function lerContaTexto(T){
+  T=String(T||"").replace(/\r/g,""); const lines=T.split("\n").map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean);
+  const achaValor=re=>{ const m=re.exec(T); if(!m) return 0; const v=/(\d{1,3}(?:\.\d{3})*,\d{2})/.exec(T.slice(m.index,m.index+80)); return v?numBR(v[1]):0; };
+  let valor=achaValor(/total a pagar|valor a pagar|valor do documento|valor cobrado|valor total|total da fatura|valor da fatura|\btotal\b/i);
+  if(!valor){ const vs=[...T.matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/g)].map(m=>numBR(m[1])).filter(v=>v>0); valor=vs.length?Math.max(...vs):0; }
+  const iso=(d,m,y)=>{ y=+y<100?2000+ +y:+y; return y+"-"+String(+m).padStart(2,"0")+"-"+String(+d).padStart(2,"0"); };
+  let venc=""; const mv=/(vencimento|vence em|vence|venc\.?|pagar at[eé])[^\d]{0,25}(\d{1,2})\/(\d{1,2})\/(\d{2,4})/i.exec(T);
+  if(mv) venc=iso(mv[2],mv[3],mv[4]); else { const ds=[...T.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)].map(m=>iso(m[1],m[2],m[3])).filter(d=>d>=todayISO).sort(); venc=ds[0]||""; }
+  let desc=""; for(const [re,nome] of EMPRESAS){ const m=re.exec(T); if(m){ desc=nome||("Fatura "+(m[1]||m[2]).replace(/^./,c=>c.toUpperCase())); break; } }
+  if(!desc) desc=(lines.find(l=>/[a-zà-ú]{4,}/i.test(l)&&!/(vencimento|valor|total|pagador|cpf|cnpj|c[oó]digo|data|r\$)/i.test(l))||"Conta").slice(0,40);
+  return {desc,valor:Math.round(valor*100)/100,venc};
+}
+function quandoVence(d){ const n=daysUntil(d);
+  if(n<0) return "venceu há "+(-n)+(n===-1?" dia":" dias");
+  if(n===0) return "vence HOJE"; if(n===1) return "vence AMANHÃ";
+  return "vence em "+n+" dias ("+fmtD(d)+")"; }
+async function contaPelaFoto(file,noChat){
+  if(!file) return; let st;
+  if(noChat){ addMsg("me","Foto da conta"); st=addMsg("ai","Lendo a conta… (na primeira vez demora um pouco, precisa de internet)"); }
+  else { st=$("billsMsg"); st.textContent="Lendo a conta… (na primeira vez demora um pouco, precisa de internet)"; }
+  let r; try{ r=lerContaTexto(await ocrImagem(file,st)); }catch{ st.textContent="Não consegui ler a foto. Confira a internet e tente de novo, ou adicione a conta à mão."; return; }
+  st.textContent=r.valor?"Li a conta. Confira e toque em Salvar conta:":"Não achei o valor. Preencha e toque em Salvar conta:";
+  const f=el("form","f"); f.style.marginTop="6px";
+  const de=inp("ctDesc","Nome da conta","text",r.desc,{maxLength:40}); de.className="wide";
+  const va=inp("ctVal","Valor (R$)","number",r.valor||"",{min:0.01,step:"0.01",required:true});
+  const dt=inp("ctVenc","Vencimento","date",r.venc||"",{required:true});
+  const ok=el("button",null,"Salvar conta"); ok.type="submit"; f.append(de,va,dt,ok);
+  f.addEventListener("submit",e=>{ e.preventDefault(); const v=parseFloat(va.value), d=dt.value, desc=de.value.trim()||"Conta"; if(!(v>0)||!d) return;
+    if(!S.bills.some(b=>b.desc.toLowerCase()===desc.toLowerCase()&&Math.abs(b.v-v)<0.01&&b.date===d)) S.bills.push({id:uid(),desc,v,date:d,cat:guessCat(desc)});
+    commit(); f.remove();
+    const saldo=S.accounts.reduce((a,c)=>a+(+c.balance||0),0);
+    const mes=S.bills.filter(b=>b.date.slice(0,7)===d.slice(0,7)).reduce((a,b)=>a+b.v,0);
+    let msg=desc+": "+brl(v)+", "+quandoVence(d)+".\n";
+    if(S.accounts.length){ msg+="Depois de pagar, sobra "+brl(saldo-v)+" nas suas contas. As contas a pagar desse mês somam "+brl(mes)+(saldo<mes?": faltam "+brl(mes-saldo)+", pague primeiro luz, água e cartão.":"."); }
+    else msg+="Cadastre o saldo da sua conta para eu dizer quanto sobra.";
+    msg+="\nVou te avisar no celular um dia antes, às 9h, e no dia do vencimento.";
+    if(noChat) addMsg("ai",msg); else $("billsMsg").textContent=msg;
+    toast("Conta salva em Contas a pagar"); });
+  if(noChat){ const w=el("div","msg ai"); w.append(f); $("chat").append(w); w.scrollIntoView({block:"nearest"}); } else st.after(f);
+}
+$("ctFoto").addEventListener("change",e=>{ const fl=e.target.files[0]; e.target.value=""; contaPelaFoto(fl,true); });
+$("ctFoto2").addEventListener("change",e=>{ const fl=e.target.files[0]; e.target.value=""; contaPelaFoto(fl,false); });
+
+// ---------- Respostas sem IA (celular): usa os números do próprio app ----------
+function respostaLocal(q){
+  const ql=q.toLowerCase(), saldo=S.accounts.reduce((a,c)=>a+(+c.balance||0),0), mt=monthTx();
+  const gasto=-sumV(mt.filter(t=>t.v<0&&!t.note)), entra=sumV(mt.filter(t=>t.v>0));
+  const mesISO=todayISO.slice(0,7), contas=S.bills.filter(b=>b.date.slice(0,7)<=mesISO).sort((a,b)=>a.date.localeCompare(b.date)), totC=contas.reduce((a,b)=>a+b.v,0);
+  const fat=S.cards.reduce((a,c)=>a+(+c.fatura||0),0);
+  if(/pagar|contas do m[eê]s|vence|amanh/.test(ql)){
+    if(!contas.length&&!fat) return "Você ainda não tem contas a pagar cadastradas. Mande a foto de uma conta no botão acima ou adicione em Início › Contas a pagar.";
+    const prox=contas.slice(0,6).map(b=>"• "+b.desc+": "+brl(b.v)+", "+quandoVence(b.date)).join("\n");
+    const tudo=totC+fat;
+    return prox+(fat?"\n• Faturas dos cartões: "+brl(fat):"")+"\nTotal: "+brl(tudo)+". Saldo nas contas: "+brl(saldo)+". "+(saldo>=tudo?"Dá para pagar tudo e sobram "+brl(saldo-tudo)+".":"Faltam "+brl(tudo-saldo)+". Pague primeiro luz, água e o cartão (o rotativo tem juros altíssimos) e negocie o resto antes de vencer.");
+  }
+  if(/or[cç]amento|estour/.test(ql)){ const cs=catSpend(); const est=Object.entries(S.budgets||{}).filter(([c,l])=>+l>0&&(cs[c]||0)>+l);
+    return est.length?"Estourou: "+est.map(([c,l])=>c+" ("+brl(cs[c])+" de "+brl(+l)+")").join(", ")+". Segure essas categorias até o fim do mês.":"Nenhum orçamento estourado até agora. Continue assim!"; }
+  if(/meta|priori/.test(ql)){ if(!S.goals.length) return "Você ainda não tem metas. Comece por uma reserva de emergência: junte de 3 a 6 meses dos seus gastos. Crie em Planejar › Metas.";
+    const g=S.goals.find(x=>/reserva|emerg/i.test(x.name)&&x.saved<x.target)||S.goals.filter(x=>x.saved<x.target).sort((a,b)=>(a.target-a.saved)-(b.target-b.saved))[0];
+    return g?"Priorize \""+g.name+"\". "+planoMeta(g):"Todas as suas metas estão completas. Parabéns!"; }
+  if(/plano|planej/.test(ql)){ const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), dias=dim-now.getDate()+1, livre=saldo-totC-fat;
+    return "Saldo: "+brl(saldo)+". Contas e faturas a pagar: "+brl(totC+fat)+". "+(livre>0?"Sobram "+brl(livre)+". Guarde "+brl(livre*0.1)+" primeiro e use até "+brl(livre*0.9/dias)+" por dia nos próximos "+dias+" dias.":"Falta "+brl(-livre)+". Corte o que não é essencial até o salário entrar.")+" Para um plano completo, use Planejar › Planejar meu mês."; }
+  if(/econom|guardar|poupar|gast/.test(ql)){ const ds=dicasCoach(); return (gasto?"Este mês você gastou "+brl(gasto)+(entra?" e entrou "+brl(entra):"")+".\n":"")+ds.slice(0,3).map(([t,s2])=>"• "+t+": "+s2).join("\n"); }
+  return "Resumo: saldo "+brl(saldo)+", gastos do mês "+brl(gasto)+", contas a pagar "+brl(totC)+(fat?", faturas "+brl(fat):"")+". No celular eu respondo sobre: contas a pagar, plano do mês, orçamento, metas e economia. Para perguntas livres, abra o app pelo link do Claude.";
+}
+
 // ---------- Chat com IA ----------
 const history = [];
 const addMsg = (who, text) => { const m=el("div","msg "+who,text); $("chat").append(m); m.scrollIntoView({block:"nearest"}); return m; };
@@ -2624,7 +2710,7 @@ async function ask(q){
   addMsg("me", q);
   const out = addMsg("ai","Pensando…");
   const sample = await sampleP;
-  if(!sample){ out.textContent = "O chat com IA funciona quando o app é aberto no Claude. Aqui ele não está disponível."; busy=false; $("askBtn").disabled=false; return; }
+  if(!sample){ out.textContent = respostaLocal(q); busy=false; $("askBtn").disabled=false; return; }
   history.push({role:"user", content:q});
   try{
     const r = await sample([{role:"user",content:systemPrompt()},{role:"assistant",content:"Entendido."},...history.slice(-10)], {cache:false, modelTier:"quick", onText:({text})=>{ out.textContent = text; }});
