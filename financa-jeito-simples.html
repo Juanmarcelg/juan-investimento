@@ -2044,6 +2044,15 @@ function scheduleBillReminders(){ clearTimeout(billSchedT); billSchedT=setTimeou
     const list=[...S.bills.map(b=>({t:b.desc,v:b.v,d:b.date})),...S.cards.filter(c=>c.fatura>0).map(c=>({t:"Fatura "+c.name,v:c.fatura,d:nextDue(c.day)}))];
     const notifs=[]; list.forEach((x,i)=>{ const at=new Date(x.d+"T09:00"); at.setDate(at.getDate()-1); if(at>new Date()&&notifs.length<40){ const id=900000+i; billNotifIds.push(id); notifs.push({id,title:`${x.t} vence amanhã`,body:`${brl(x.v)} em ${fmtD(x.d)}. Toque para ver.`,schedule:{at}}); }
       const hoje=new Date(x.d+"T08:00"); if(hoje>new Date()&&notifs.length<40){ const id2=950000+i; billNotifIds.push(id2); notifs.push({id:id2,title:`${x.t} vence hoje`,body:`Pague ${brl(x.v)} hoje para não ter juros e multa.`,schedule:{at:hoje}}); } });
+    // Resumo todo dia às 8h, nos próximos 7 dias (refeito sempre que o app abre)
+    const budget=+S.monthLimit||Object.values(S.budgets||{}).reduce((x,y)=>x+(+y||0),0);
+    for(let k=0;k<7&&notifs.length<60;k++){ const dia=new Date(now.getFullYear(),now.getMonth(),now.getDate()+k,8,0); if(dia<=new Date()) continue;
+      const iso=dia.getFullYear()+"-"+pad(dia.getMonth()+1)+"-"+pad(dia.getDate()); const am=new Date(dia); am.setDate(am.getDate()+1); const isoAm=am.getFullYear()+"-"+pad(am.getMonth()+1)+"-"+pad(am.getDate());
+      const hoje=list.filter(x=>x.d===iso), amanha=list.filter(x=>x.d===isoAm);
+      const partes=[]; if(hoje.length) partes.push("Vence hoje: "+hoje.map(x=>x.t+" "+brl(x.v)).join(", ")); if(amanha.length) partes.push("Amanhã: "+amanha.map(x=>x.t+" "+brl(x.v)).join(", "));
+      if(budget>0){ const dim=new Date(dia.getFullYear(),dia.getMonth()+1,0).getDate(), resto=dim-dia.getDate()+1, gasto=dia.getMonth()===now.getMonth()?monthSpent():0; partes.push("Pode gastar hoje: até "+brl(Math.max(0,(budget-gasto)/resto))); }
+      if(!partes.length) partes.push("Lance os gastos de ontem e confira suas contas.");
+      const id=970000+k; billNotifIds.push(id); notifs.push({id,title:"Bom dia! Seu dinheiro hoje",body:partes.join(" · "),schedule:{at:dia}}); }
     if(notifs.length) await LN.schedule({notifications:notifs}); }catch{} },800); }
 $("notifOn").addEventListener("change",async e=>{ S.notifyOn=e.target.checked; if(S.notifyOn) await askNotifPermission(); commit(); });
 
