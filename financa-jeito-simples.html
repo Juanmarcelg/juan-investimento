@@ -376,6 +376,22 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 .hw-dark{background:rgba(255,255,255,.08)!important;color:#fff!important;border:1px solid rgba(255,255,255,.22)!important;border-radius:999px!important;padding:15px!important;font-size:15px!important}
 .hw-link{color:rgba(255,255,255,.75)!important;align-self:center;margin-top:4px}
 .f button:disabled{opacity:.45;cursor:default}
+.pm-box{display:flex;flex-direction:column;gap:10px}
+.pm-big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pm-big div{background:var(--surface2);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:2px}
+.pm-big span{font-size:12px;color:var(--muted)}
+.pm-big b{font:700 18px var(--display);font-variant-numeric:tabular-nums}
+.pm-big .ok b{color:var(--accent)} .pm-big .ruim b{color:var(--bad)}
+.desafio{border:1.5px dashed var(--accent);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.desafio b{font:700 16px var(--display)}
+.desafio .dias{display:flex;gap:6px;flex-wrap:wrap}
+.desafio .dias button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--surface);color:var(--fg);font:600 13px var(--body);cursor:pointer}
+.desafio .dias button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.licoes{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.licoes div{background:var(--surface2);border-radius:14px;padding:12px}
+.licoes b{display:block;margin-bottom:4px}
+.licoes span{font-size:14px;color:var(--muted)}
+.goalplan{font-size:12px;color:var(--fg);background:var(--accent-soft);border-radius:10px;padding:8px 10px}
 /* ---------- Tela de faturas (estilo app de banco) ---------- */
 #v-fatura{--fa:var(--violet)}
 .fat-back{color:var(--fa)!important;display:grid}
@@ -854,6 +870,38 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
   </section>
 
   <section id="v-metas" hidden>
+    <div class="panel" id="pmPanel">
+      <h3>Planejar meu mês</h3>
+      <p class="note">Mande a foto das contas do mês ou escreva uma por linha (ex.: <b>Luz 53,86</b>). O app soma, mostra quanto sobra e quanto dá para gastar por dia.</p>
+      <div class="f" style="margin-top:0">
+        <input id="pmRenda" type="number" step="0.01" min="0" placeholder="Quanto vai entrar no mês (R$)" aria-label="Renda do mês">
+        <input id="pmSaldo" type="number" step="0.01" placeholder="Quanto tem na conta hoje (R$)" aria-label="Saldo de hoje">
+        <textarea id="pmLista" placeholder="Água 28,53&#10;Luz 53,86&#10;Cartão Inter 317,58&#10;Vovó 350" aria-label="Lista de contas do mês" style="min-height:110px"></textarea>
+        <label class="upl wide" for="pmFoto" style="font-weight:600">Ler as contas de uma foto</label>
+        <input id="pmFoto" type="file" accept="image/*" hidden>
+        <button type="button" id="pmCalc">Montar meu plano</button>
+      </div>
+      <p class="note" id="pmMsg" aria-live="polite"></p>
+      <div id="pmRes"></div>
+    </div>
+
+    <div class="panel" id="pbPanel">
+      <h3>Atualizar saldo e fatura pelo print</h3>
+      <p class="note">Tire um print da tela do app do banco (saldo do PicPay, fatura do Inter…) e mande aqui. O app lê o valor e atualiza a conta ou o cartão. Sem senha e sem número de cartão.</p>
+      <label class="upl wide" for="pbFoto" style="font-weight:600">Mandar print do banco</label>
+      <input id="pbFoto" type="file" accept="image/*" hidden>
+      <p class="note" id="pbMsg" aria-live="polite"></p>
+      <div id="pbRes"></div>
+    </div>
+
+    <div class="panel" id="coachPanel">
+      <h3>Seu coach de economia</h3>
+      <p class="note">Dicas feitas com os seus números, um desafio por semana e lições rápidas para o dinheiro render mais.</p>
+      <div class="list" id="coachDicas"></div>
+      <div class="desafio" id="coachDesafio"></div>
+      <details><summary>Lições rápidas de dinheiro</summary><div id="coachLicoes" class="licoes"></div></details>
+    </div>
+
     <div class="panel sim">
       <h3>E se eu cortar…?</h3>
       <div class="ctl">
@@ -1508,10 +1556,10 @@ function render(){
     const fm=el("form"); const inp=el("input"); inp.type="number"; inp.step="0.01"; inp.placeholder="Guardei mais (R$)"; inp.setAttribute("aria-label","Valor guardado para "+g.name); inp.id="goalAdd-"+g.id;
     const bt=el("button","small-btn","Guardar"); bt.type="submit"; fm.append(inp,bt);
     fm.addEventListener("submit",e=>{e.preventDefault();const v=parseFloat(inp.value);if(!v)return;g.saved=Math.max(0,g.saved+v);commit();});
-    w.append(h,tr,el("small",null,`${brl(g.saved)} de ${brl(g.target)}${g.by?" · prazo "+g.by:""} · faltam ${brl(Math.max(0,g.target-g.saved))}`),fm); return w;
+    w.append(h,tr,el("small",null,`${brl(g.saved)} de ${brl(g.target)}${g.by?" · prazo "+g.by:""} · faltam ${brl(Math.max(0,g.target-g.saved))}`),el("div","goalplan",planoMeta(g)),fm); return w;
   }):[emptyMsg("Nenhuma meta ainda. Crie a primeira abaixo.")]));
   fillSelects();
-  renderToday(); renderFixed(); renderSim(); renderPlanner();
+  renderToday(); renderFixed(); renderSim(); renderPlanner(); renderCoach();
   if(!$("v-graficos").hidden) renderCharts();
   if(!$("v-cartoes").hidden) renderWallet();
   if(!$("v-fatura").hidden) renderFatura();
@@ -2057,6 +2105,173 @@ document.addEventListener("click",async e=>{ const bt=e.target.closest("[data-xl
   const msg=$("bkMsg"); toast("Criando a planilha…");
   try{ const name=`financas-${todayISO}.xlsx`; const t=await saveBytes(name,buildXlsx(makeWorkbook()),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"); toast(t); if(msg) msg.textContent=t; }
   catch(err){ const t="Não consegui salvar a planilha. Mande um print desta mensagem: "+String(err&&err.message||err).slice(0,180); toast(t); if(msg) msg.textContent=t; } });
+// ---------- Planejar o mês, print do banco, coach de economia e plano das metas ----------
+async function ocrImagem(file,status){
+  await carregarOCR();
+  const w=await Tesseract.createWorker("por",1,{logger:m=>{ if(m.status==="recognizing text"&&status) status.textContent=`Lendo a imagem… ${Math.round(m.progress*100)}%`; }});
+  try{ return (await w.recognize(file)).data.text||""; } finally{ try{ await w.terminate(); }catch{} }
+}
+const numBR=x=>{ x=String(x||"").trim(); if(/,\d{1,2}$/.test(x)) return parseFloat(x.replace(/\./g,"").replace(",",".")); if(/^\d{1,3}(\.\d{3})+$/.test(x)) return parseFloat(x.replace(/\./g,"")); return parseFloat(x.replace(",","."))||0; };
+function lerListaContas(txt){
+  const out=[];
+  for(let line of String(txt||"").split(/\n/)){
+    line=line.replace(/\s+/g," ").trim(); if(!line) continue;
+    if(/^(total|soma|saldo|sobra|falta)\b/i.test(line)) continue;
+    // valor = último número com cara de dinheiro da linha (ignora datas tipo 05/12)
+    const nums=[...line.matchAll(/(?:R\$\s*)?(\d{1,3}(?:\.\d{3})*,\d{1,2}|\d+(?:[.,]\d{1,2})?)(?![\d\/])/g)].filter(m=>!/\d\/\s*$/.test(line.slice(0,m.index)));
+    if(!nums.length) continue;
+    let v=numBR(nums[nums.length-1][1]);
+    const div=/(?:÷|\/|dividid[oa] por|div)\s*(\d)\s*$/i.exec(line); if(div&&nums.length>1){ v=numBR(nums[nums.length-2][1])/(+div[1]||1); }
+    if(!(v>0)||v>1e6) continue;
+    const desc=line.slice(0,nums[0].index).replace(/R\$\s*$/i,"").replace(/[-–:=•·*]+\s*$/,"").replace(/^[-–•·*\d.)\s]+/,"").trim()||"Conta";
+    out.push({desc:desc.slice(0,40),v:Math.round(v*100)/100});
+  }
+  return out;
+}
+function prioridadeConta(d){ d=d.toLowerCase();
+  if(/luz|energia|enel|cemig|light|copel|celesc|água|agua|sabesp|saneamento|gás|gas\b|aluguel|condom|internet|telefone|celular|escola|faculdade|remédio|remedio|farmácia|farmacia|plano de saúde|mercado/.test(d)) return [1,"Essencial: evita corte, juros e multa"];
+  if(/cart[aã]o|fatura|nubank|inter\b|picpay|itaú|itau|bradesco|santander|caixa|c6|mercado pago|empr[eé]stimo|financ|parcela|credi[aá]rio|carn[eê]|boleto|torra|loja|renner|riachuelo|casas bahia|magalu/.test(d)) return [2,"Dívida/cartão: atrasar gera os juros mais altos"];
+  return [3,"Combinado com pessoas ou flexível"];
+}
+let pmUltimo=null;
+function planejarMes(){
+  const contas=lerListaContas($("pmLista").value);
+  const renda=parseFloat($("pmRenda").value)||0, saldo=parseFloat($("pmSaldo").value)||0;
+  const res=$("pmRes"); res.replaceChildren();
+  if(!contas.length){ $("pmMsg").textContent="Escreva as contas, uma por linha, com o valor no final (ex.: Luz 53,86), ou mande a foto."; return; }
+  const total=contas.reduce((a,c)=>a+c.v,0), disp=saldo+renda, sobra=disp-total;
+  const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(), dias=Math.max(1,dim-now.getDate()+1);
+  const guardar=sobra>0?Math.round(sobra*(sobra>disp*0.3?0.2:0.1)*100)/100:0;
+  const livre=Math.max(0,sobra-guardar), porDia=livre/dias;
+  pmUltimo={contas,total,sobra,guardar,livre};
+  $("pmMsg").textContent=`${contas.length} ${contas.length===1?"conta":"contas"} somando ${brl(total)}.`;
+  const box=el("div","pm-box"); const big=el("div","pm-big");
+  const card=(rot,val,cls)=>{ const d=el("div",cls||""); d.append(el("span",null,rot),el("b",null,val)); return d; };
+  big.append(card("Contas do mês",brl(total)),card("Dinheiro disponível",brl(disp)),
+    card(sobra>=0?"Sobra depois de pagar":"Falta para pagar tudo",brl(Math.abs(sobra)),sobra>=0?"ok":"ruim"),
+    card("Pode gastar por dia",sobra>0?brl(porDia):"R$ 0,00",sobra>0?"ok":"ruim"));
+  box.append(big);
+  if(sobra>0) box.append(el("p","note",`Sugestão: separe ${brl(guardar)} para guardar assim que o dinheiro entrar (pague-se primeiro). Sobram ${brl(livre)} para os gastos do dia a dia nos próximos ${dias} dias: ${brl(porDia)} por dia.`));
+  else box.append(el("p","note",`Faltam ${brl(-sobra)}. Pague primeiro o que é essencial e o cartão (para não cair no rotativo). Para o resto, ligue e negocie a data ou divida antes de vencer: negociar antes sai bem mais barato do que atrasar.`));
+  const ord=contas.map(c=>({...c,p:prioridadeConta(c.desc)})).sort((a,b)=>a.p[0]-b.p[0]||b.v-a.v);
+  box.append(el("b",null,"Ordem para pagar"));
+  const lst=el("div","list"); ord.forEach((c,i)=>lst.append(itemRow(`${i+1}. ${c.desc}`,c.p[1],-c.v))); box.append(lst);
+  const acts=el("div","f"); acts.style.marginTop="0";
+  const dia=inp("pmDia","Dia que vencem","number","",{min:1,max:31}); dia.placeholder="Dia do vencimento (ex.: 5)";
+  const b1=el("button",null,"Colocar em Contas a pagar"); b1.type="button";
+  b1.addEventListener("click",()=>{ const d=parseInt(dia.value,10); const data=d>=1&&d<=31?nextDue(d):todayISO; let n=0;
+    for(const c of pmUltimo.contas){ if(S.bills.some(b=>b.desc.toLowerCase()===c.desc.toLowerCase()&&Math.abs(b.v-c.v)<0.01)) continue; S.bills.push({id:uid(),desc:c.desc,v:c.v,date:data,cat:guessCat(c.desc)}); n++; }
+    commit(); toast(n?`${n} ${n===1?"conta colocada":"contas colocadas"} em Contas a pagar.`:"Essas contas já estavam em Contas a pagar."); });
+  const b2=el("button","ghost","Usar como meu limite do mês"); b2.type="button";
+  b2.addEventListener("click",()=>{ S.monthLimit=Math.round((pmUltimo.total+pmUltimo.livre)*100)/100; commit(); toast(`Limite do mês: ${brl(S.monthLimit)} (contas + gastos do dia a dia).`); });
+  acts.append(dia,b1); if(sobra>0) acts.append(b2); box.append(acts);
+  res.append(box);
+}
+$("pmCalc").addEventListener("click",planejarMes);
+$("pmFoto").addEventListener("change",async e=>{ const file=e.target.files[0]; e.target.value=""; if(!file) return;
+  const st=$("pmMsg"); st.textContent="Lendo a foto das contas… (na primeira vez demora um pouco, precisa de internet)";
+  try{ const t=await ocrImagem(file,st); const it=lerListaContas(t);
+    if(!it.length){ st.textContent="Não achei valores na foto. Tente uma foto mais de perto e reta, ou escreva as contas na caixa."; return; }
+    const atual=$("pmLista").value.trim(); $("pmLista").value=(atual?atual+"\n":"")+it.map(c=>`${c.desc} ${c.v.toFixed(2).replace(".",",")}`).join("\n");
+    st.textContent=`Li ${it.length} ${it.length===1?"conta":"contas"}. Confira a lista (corrija o que estiver errado) e toque em Montar meu plano.`; }
+  catch{ st.textContent="Não consegui ler a foto. Confira a internet e tente de novo, ou escreva as contas na caixa."; } });
+
+// Print do banco → saldo da conta ou fatura do cartão
+const BANCOS_TXT=["picpay","inter","nubank","itaú","itau","bradesco","santander","caixa","c6","mercado pago","banco do brasil","neon","next","pan","original","sicredi","sicoob"];
+function lerPrintBanco(T){
+  T=String(T||"").replace(/\r/g,""); const low=T.toLowerCase();
+  const perto=(re)=>{ const m=re.exec(T); if(!m) return 0; const depois=T.slice(m.index,m.index+90); const v=/R?\$?\s*(-?\d{1,3}(?:\.\d{3})*,\d{2})/.exec(depois); return v?Math.abs(numBR(v[1])):0; };
+  const banco=BANCOS_TXT.find(b=>new RegExp("\\b"+b.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\b","i").test(low))||"";
+  return { banco,
+    saldo: perto(/saldo(?: dispon[ií]vel| em conta| atual| total)?/i),
+    fatura: perto(/fatura (?:atual|aberta|fechada)|valor da fatura|total da fatura|fatura/i),
+    limite: perto(/limite dispon[ií]vel|dispon[ií]vel para compras|limite livre/i) };
+}
+$("pbFoto").addEventListener("change",async e=>{ const file=e.target.files[0]; e.target.value=""; if(!file) return;
+  const st=$("pbMsg"), res=$("pbRes"); res.replaceChildren(); st.textContent="Lendo o print… (na primeira vez demora um pouco, precisa de internet)";
+  let r; try{ r=lerPrintBanco(await ocrImagem(file,st)); } catch{ st.textContent="Não consegui ler o print. Confira a internet e tente de novo."; return; }
+  const alvos=[...S.accounts.map(a=>({k:"a",o:a,n:a.name})),...S.cards.map(c=>({k:"c",o:c,n:c.name+" (cartão)"}))];
+  if(!alvos.length){ st.textContent="Cadastre primeiro a conta ou o cartão (na tela Início), depois mande o print."; return; }
+  const ehCartao=r.fatura>0||r.limite>0;
+  const pref=alvos.find(x=>(x.k==="c")===ehCartao&&r.banco&&x.n.toLowerCase().includes(r.banco))||alvos.find(x=>r.banco&&x.n.toLowerCase().includes(r.banco))||alvos.find(x=>(x.k==="c")===ehCartao)||alvos[0];
+  st.textContent=(r.saldo||r.fatura||r.limite)?`Li o print${r.banco?" do "+({picpay:"PicPay",itau:"Itaú","itaú":"Itaú",c6:"C6","mercado pago":"Mercado Pago","banco do brasil":"Banco do Brasil"}[r.banco]||r.banco.replace(/^./,c=>c.toUpperCase())):""}. Confira e toque em Atualizar:`:"Não achei o valor no print. Escolha e digite o valor:";
+  const f=el("div","f"); f.style.marginTop="0";
+  const sel=el("select"); sel.id="pbAlvo"; sel.setAttribute("aria-label","Conta ou cartão"); alvos.forEach((x,i)=>{ const o=el("option",null,x.n); o.value=String(i); sel.append(o); }); sel.value=String(alvos.indexOf(pref));
+  const v1=inp("pbV1","Valor","number","",{min:0,step:"0.01"}); const v2=inp("pbV2","Limite disponível (R$)","number",r.limite||"",{min:0,step:"0.01"});
+  const sync=()=>{ const x=alvos[+sel.value]; if(x.k==="a"){ v1.placeholder="Saldo da conta (R$)"; v1.setAttribute("aria-label","Saldo da conta"); v1.value=r.saldo||""; v2.hidden=true; }
+    else { v1.placeholder="Fatura atual (R$)"; v1.setAttribute("aria-label","Fatura atual"); v1.value=r.fatura||""; v2.hidden=false; } };
+  sel.addEventListener("change",sync); sync();
+  const ok=el("button",null,"Atualizar"); ok.type="button";
+  ok.addEventListener("click",()=>{ const x=alvos[+sel.value], val=parseFloat(v1.value); if(!(val>=0)){ st.textContent="Digite o valor."; return; }
+    if(x.k==="a"){ x.o.balance=val; } else { x.o.fatura=val; const lv=parseFloat(v2.value); if(lv>=0&&v2.value!=="") x.o.limite=Math.round((val+lv)*100)/100; }
+    x.o.atualizadoEm=todayISO; commit(); res.replaceChildren(); st.textContent=`${x.n} atualizado: ${x.k==="a"?"saldo "+brl(x.o.balance):"fatura "+brl(x.o.fatura)+(x.o.limite?" · limite livre "+brl(Math.max(0,x.o.limite-x.o.fatura)):"")}.`; toast("Atualizado pelo print do banco"); });
+  f.append(sel,v1,v2,ok); res.append(f);
+});
+
+// Coach de economia
+const DESAFIOS=[
+  ["Semana sem delivery","Cozinhe ou leve marmita. Marque cada dia que conseguir."],
+  ["Regra das 48 horas","Viu algo que quer comprar? Espere 48h antes. Se ainda quiser, compre."],
+  ["Cofrinho de R$ 5 por dia","Separe R$ 5 todo dia. No fim da semana são R$ 35 guardados."],
+  ["Semana do café em casa","Troque o café/lanche da rua pelo de casa todos os dias."],
+  ["Caça às assinaturas","Revise uma assinatura por dia e cancele a que você quase não usa."],
+  ["Lista antes do mercado","Só compre o que estiver na lista. Nada de passear pelos corredores."],
+  ["Um dia sem gastar","Escolha dias em que você não gasta nada. Tente pelo menos 3 nesta semana."],
+];
+const LICOES=[
+  ["Pague-se primeiro","Quando o dinheiro entrar, separe logo a parte de guardar (mesmo que seja 5%). O que sobra no fim do mês costuma ser zero."],
+  ["Reserva de emergência","Antes de investir, junte de 3 a 6 meses dos seus gastos num lugar que dá para sacar na hora e rende todo dia. Ela evita empréstimo quando algo dá errado."],
+  ["Nunca pague só o mínimo do cartão","O que fica para trás vai para o rotativo, que está entre os juros mais caros do Brasil. Se não der para pagar tudo, compare o parcelamento da fatura com um empréstimo mais barato."],
+  ["Dívidas: comece pela de juros mais alto","Pague o mínimo em todas e jogue o resto na dívida mais cara (cartão, cheque especial). Quando quitar, passe para a próxima."],
+  ["Negocie antes de atrasar","Ligue para a empresa antes do vencimento. Mutirões e programas de renegociação costumam dar bons descontos para quitar."],
+  ["Poupança não é o único caminho","Para dinheiro guardado, existem opções com liquidez diária que costumam render mais que a poupança. Compare antes de escolher e desconfie de rendimento alto demais."],
+  ["Gastos pequenos viram grandes","R$ 15 por dia em lanches são cerca de R$ 450 no mês e mais de R$ 5 mil no ano. Olhe a aba Gastos para ver os seus."],
+  ["Compare o preço em horas de trabalho","Antes de comprar, pense: quantas horas eu trabalho para pagar isso? O app mostra esse número em cada gasto."],
+];
+function semanaAtual(){ const d=new Date(now.getFullYear(),0,1); return now.getFullYear()+"-"+Math.ceil(((now-d)/864e5+d.getDay()+1)/7); }
+function dicasCoach(){
+  const ds=[], cs=catSpend(), mt=monthTx(); const entra=sumV(mt.filter(t=>t.v>0))||(S.salary&&S.salary.liq)||(S.plan&&S.plan.renda)||0;
+  const gasto=-sumV(mt.filter(t=>t.v<0&&!t.note)); const hr=hourlyRate();
+  const top=Object.entries(cs).filter(([c])=>c!=="Moradia").sort((a,b)=>b[1]-a[1])[0];
+  if(top&&top[1]>0) ds.push(["Onde mais vai o seu dinheiro",`${top[0]}: ${brl(top[1])} este mês${hr?` (${workTime(top[1],hr)})`:""}. Cortar 30% aqui guardaria ${brl(top[1]*0.3)} por mês, ${brl(top[1]*0.3*12)} no ano.`]);
+  if((cs.Delivery||0)>0) ds.push(["Delivery",`Você gastou ${brl(cs.Delivery)} com delivery. Cozinhar em casa 2 vezes por semana costuma reduzir bem esse valor.`]);
+  if((cs.Assinaturas||0)>0) ds.push(["Assinaturas",`${brl(cs.Assinaturas)} por mês em assinaturas = ${brl(cs.Assinaturas*12)} por ano. Cancele a que você menos usa.`]);
+  for(const [c,lim] of Object.entries(S.budgets||{})){ if(+lim>0&&(cs[c]||0)>+lim) ds.push(["Orçamento estourado",`${c}: ${brl(cs[c])} de ${brl(+lim)}. Segure essa categoria até o fim do mês.`]); }
+  const fat=S.cards.reduce((a,c)=>a+(+c.fatura||0),0), saldo=S.accounts.reduce((a,c)=>a+(+c.balance||0),0);
+  if(fat>0&&fat>saldo) ds.push(["Cuidado com o cartão",`As faturas (${brl(fat)}) passam do saldo das contas (${brl(saldo)}). Evite novas compras no cartão e não pague só o mínimo.`]);
+  else if(entra>0&&fat>entra*0.3) ds.push(["Cartão pesando",`As faturas somam ${brl(fat)}, mais de 30% do que entra. Tente deixar o cartão abaixo disso.`]);
+  const temReserva=S.goals.some(g=>/reserva|emerg/i.test(g.name));
+  if(!temReserva&&gasto>0) ds.push(["Crie sua reserva",`Com seus gastos de ${brl(gasto)} no mês, uma reserva de 3 meses seria ${brl(gasto*3)}. Crie a meta "Reserva de emergência" abaixo.`]);
+  if(entra>0&&gasto>0&&entra>gasto) ds.push(["Você está no azul",`Entrou ${brl(entra)} e saiu ${brl(gasto)}. Guarde ${brl((entra-gasto)*0.5)} agora, antes que suma.`]);
+  if(!ds.length) ds.push(["Comece pelo básico","Lance seus gastos por alguns dias. Com os seus números, eu mostro onde dá para economizar."]);
+  return ds.slice(0,5);
+}
+function renderCoach(){
+  if(!$("coachDicas")) return;
+  const rendaPadrao=(S.salary&&S.salary.liq)||(S.plan&&S.plan.renda)||0; if(!$("pmRenda").value&&rendaPadrao) setIfIdle("pmRenda",rendaPadrao);
+  if(!$("pmSaldo").value&&S.accounts.length) setIfIdle("pmSaldo",Math.round(S.accounts.reduce((x,c)=>x+(+c.balance||0),0)*100)/100);
+  $("coachDicas").replaceChildren(...dicasCoach().map(([t,s])=>itemRow(t,s,null)));
+  const sem=semanaAtual(); if(!S.desafio||S.desafio.sem!==sem) S.desafio={sem,dias:[0,0,0,0,0,0,0]};
+  const n=Math.abs([...sem].reduce((a,c)=>a*31+c.charCodeAt(0),7))%DESAFIOS.length, [tit,txt]=DESAFIOS[n];
+  const box=$("coachDesafio"); box.replaceChildren(el("span","note","Desafio da semana"),el("b",null,tit),el("span",null,txt));
+  const dias=el("div","dias"); ["D","S","T","Q","Q","S","S"].forEach((l,i)=>{ const b=el("button",null,l); b.type="button"; b.setAttribute("aria-pressed",S.desafio.dias[i]?"true":"false"); b.setAttribute("aria-label",["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"][i]);
+    b.addEventListener("click",()=>{ S.desafio.dias[i]=S.desafio.dias[i]?0:1; const feitos=S.desafio.dias.reduce((a,x)=>a+x,0); persist(); renderCoach(); if(S.desafio.dias[i]&&feitos>=5) toast("Mandou bem! Desafio da semana quase completo."); }); dias.append(b); });
+  const feitos=S.desafio.dias.reduce((a,x)=>a+x,0); box.append(dias,el("small","note",`${feitos} de 7 dias`));
+  if(!$("coachLicoes").childElementCount) $("coachLicoes").replaceChildren(...LICOES.map(([t,s])=>{ const d=el("div"); d.append(el("b",null,t),el("span",null,s)); return d; }));
+}
+
+// Plano para chegar em cada meta
+function mesesAte(by){ const m=/([a-zç]{3})[a-zç]*\/?\s*(\d{4})/i.exec(String(by||"")); let y,mo; if(m&&MESES3[m[1].toLowerCase()]){ mo=MESES3[m[1].toLowerCase()]; y=+m[2]; }
+  else { const d=/(\d{1,2})\/(\d{4})/.exec(String(by||"")); if(!d) return 0; mo=+d[1]; y=+d[2]; }
+  return Math.max(0,(y-now.getFullYear())*12+(mo-1-now.getMonth())); }
+function planoMeta(g){
+  const falta=Math.max(0,g.target-g.saved); if(!falta) return "Meta concluída! Parabéns.";
+  const meses=mesesAte(g.by), mt=monthTx(); const entra=(S.salary&&S.salary.liq)||(S.plan&&S.plan.renda)||sumV(mt.filter(t=>t.v>0));
+  if(meses>0){ const pm=falta/meses; return `Para chegar até ${g.by}: guarde ${brl(pm)} por mês (${brl(pm/30)} por dia)${entra?`, ${Math.round(pm/entra*100)}% do que entra`:""}.`; }
+  const sug=entra>0?entra*0.1:0; if(sug>0){ const m=Math.ceil(falta/sug); return `Guardando 10% do que entra (${brl(sug)} por mês), fica pronta em ${m} ${m===1?"mês":"meses"}. Coloque um prazo para eu calcular o valor certo.`; }
+  return "Coloque um prazo (ex.: dez/2027) e quanto entra por mês para eu montar o plano.";
+}
+
 // ---------- Gastos automáticos pelas notificações do banco (Android) ----------
 const BANCO_PKG={"br.com.intermedium":"Inter","com.picpay":"PicPay","com.nu.production":"Nubank","com.itau":"Itaú","br.com.itau":"Itaú","com.bradesco":"Bradesco","br.com.bradesco":"Bradesco","br.com.gabba.Caixa":"Caixa","br.gov.caixa":"Caixa","br.com.bb.android":"Banco do Brasil","com.santander.app":"Santander","br.com.santander":"Santander","com.c6bank.app":"C6 Bank","com.mercadopago.wallet":"Mercado Pago","com.neon":"Neon","br.com.uol.ps":"PagBank","br.com.original":"Original","com.btg":"BTG","com.xp":"XP"};
 function bancoDoPacote(p){ p=String(p||""); const k=Object.keys(BANCO_PKG).find(x=>p===x||p.startsWith(x+".")||p.startsWith(x)); return k?BANCO_PKG[k]:""; }
