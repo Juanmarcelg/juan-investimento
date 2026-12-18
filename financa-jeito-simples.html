@@ -391,6 +391,8 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 .licoes div{background:var(--surface2);border-radius:14px;padding:12px}
 .licoes b{display:block;margin-bottom:4px}
 .licoes span{font-size:14px;color:var(--muted)}
+.notif-st{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:13px;margin-top:8px}
+.notif-st.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--fg);font-weight:600}
 .goalplan{font-size:12px;color:var(--fg);background:var(--accent-soft);border-radius:10px;padding:8px 10px}
 /* ---------- Tela de faturas (estilo app de banco) ---------- */
 #v-fatura{--fa:var(--violet)}
@@ -1032,6 +1034,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
     <div class="panel">
       <h3>Ajustes e backup</h3>
       <label class="tog"><span><b>Avisos no celular</b><small>Notificação quando chegar a 50%, 80% e 100% do limite do mês, e um dia antes de cada conta vencer.</small></span><input type="checkbox" id="notifOn"><i></i></label>
+      <div class="notif-st" id="notifStatus" hidden><span id="notifStatusTxt"></span><button class="small-btn" id="notifAbrir" type="button">Permitir notificações</button></div>
       <div class="seg" role="radiogroup" aria-label="Tema do app" style="grid-column:auto">
         <label><input type="radio" name="themePick" value="auto"> Automático</label>
         <label><input type="radio" name="themePick" value="light"> Claro</label>
@@ -2333,6 +2336,11 @@ function renderAuto(){ if(!S) return; $("autoOn").checked=S.autoNotif!==false; c
   if(!L.length) $("autoLog").replaceChildren(emptyMsg("Ainda nenhum gasto lançado pelos avisos do banco.")); }
 const LEITOR=()=>capPlugin("LeitorNotificacoes");
 let leitorEscutando=false;
+let notifPedidoSessao=false;
+async function renderNotifStatus(){ const st=$("notifStatus"); if(!st) return; const L=LEITOR(); if(!L){ st.hidden=true; return; }
+  let ok=false; try{ ok=!!(await L.notificacoesPermitidas()).permitidas; }catch{}
+  st.hidden=false; $("notifStatusTxt").textContent=ok?"Notificações do celular: permitidas.":"Notificações do celular: BLOQUEADAS. Toque no botão e ligue \"Permitir notificações\".";
+  st.classList.toggle("bad",!ok); $("notifAbrir").textContent=ok?"Ver configurações":"Permitir notificações"; }
 async function leitorInit(){ const L=LEITOR(); renderAuto();
   if(!L){ $("autoStatus").textContent="Funciona só no app de Android (APK). Aqui você pode testar como o app entende os avisos."; $("autoAtivar").hidden=true; return; }
   try{ const r=await L.ativo(); const on=!!(r&&r.ativo);
@@ -2341,7 +2349,7 @@ async function leitorInit(){ const L=LEITOR(); renderAuto();
     if(!leitorEscutando){ leitorEscutando=true; L.addListener("notificacao",it=>{ processarNotificacoes([it]); renderAuto(); }); }
     try{ const rn=await L.resumo(); if(rn&&rn.mes===ym&&rn.avisados){ S.notified=S.notified||{}; const ja=new Set([...(S.notified[ym]||[]),...String(rn.avisados).split(",").filter(Boolean).map(Number)]); S.notified={[ym]:[...ja]}; } }catch{}
     const p=await L.pegarPendentes(); processarNotificacoes((p&&p.itens)||[]); renderAuto(); syncResumoNativo();
-    if(!S.askedNotif){ S.askedNotif=true; persist(); askNotifPermission(); }
+    if(!notifPedidoSessao&&S.notifyOn!==false){ notifPedidoSessao=true; await askNotifPermission(); } renderNotifStatus();
   }catch(e){ $("autoStatus").textContent="Não consegui falar com o leitor de notificações."; } }
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&S) leitorInit(); });
 $("autoAtivar").addEventListener("click",async()=>{ const L=LEITOR(); if(!L) return; try{ await L.abrirConfiguracoes(); }catch{} });
@@ -2620,6 +2628,7 @@ $("impFile").addEventListener("change",async e=>{
   $("impOut").textContent=`Importei ${added} movimentaç${added===1?"ão":"ões"}${dup?` (${dup} repetidas ignoradas)`:""}. O saldo da conta não muda com a importação: confira e ajuste se precisar.`;
 });
 
+$("notifAbrir").addEventListener("click",async()=>{ const LN=capPlugin("LocalNotifications"); let ok=false; try{ if(LN){ const p=await LN.requestPermissions(); ok=p.display==="granted"; } }catch{} if(!ok){ const L=LEITOR(); try{ await L.abrirNotificacoesDoApp(); }catch{} } setTimeout(renderNotifStatus,600); });
 // ---------- Zerar tudo ----------
 let zerarArmado=false;
 $("zerarBtn").addEventListener("click",()=>{

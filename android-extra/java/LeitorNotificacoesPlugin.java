@@ -52,6 +52,22 @@ public class LeitorNotificacoesPlugin extends Plugin {
         call.resolve();
     }
 
+    @PluginMethod
+    public void abrirNotificacoesDoApp(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+        i.putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void notificacoesPermitidas(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("permitidas", androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        call.resolve(r);
+    }
+
     /** O app manda o limite e o gasto do mês para o aviso funcionar com o app fechado. */
     @PluginMethod
     public void definirResumo(PluginCall call) {

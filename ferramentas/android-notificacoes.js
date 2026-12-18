@@ -27,4 +27,10 @@ if (!xml.includes("LeitorNotificacoesService")) {
   xml = xml.replace("</application>", service + "    </application>");
   fs.writeFileSync(manifest, xml);
 }
+// Permissões para mandar notificações (Android 13+) e refazer os avisos depois de reiniciar o celular
+xml = fs.readFileSync(manifest, "utf8");
+for (const perm of ["android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.WAKE_LOCK"]) {
+  if (!xml.includes('"' + perm + '"')) xml = xml.replace(/<application/, '<uses-permission android:name="' + perm + '" />\n    <application');
+}
+fs.writeFileSync(manifest, xml);
 console.log("Leitor de notificações instalado no projeto Android.");
