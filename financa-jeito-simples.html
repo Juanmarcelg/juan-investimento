@@ -393,6 +393,8 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
 .licoes span{font-size:14px;color:var(--muted)}
 .notif-st{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:13px;margin-top:8px}
 .notif-st.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--fg);font-weight:600}
+.envia-comp{display:flex!important;flex-direction:column;gap:4px;font-weight:700;font-size:16px;padding:16px!important;margin-bottom:8px;border:2px dashed var(--accent)!important;background:var(--accent-soft)!important;color:var(--fg)!important;cursor:pointer;text-align:center}
+.envia-comp small{font-weight:400;font-size:12px;color:var(--muted)}
 .goalplan{font-size:12px;color:var(--fg);background:var(--accent-soft);border-radius:10px;padding:8px 10px}
 /* ---------- Tela de faturas (estilo app de banco) ---------- */
 #v-fatura{--fa:var(--violet)}
@@ -1066,9 +1068,10 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
         <h2>Assistente</h2>
         <p>Como posso te ajudar hoje?</p>
       </div>
+      <label class="upl wide envia-comp" for="ctFoto">📎 Enviar comprovante ou conta<small>Foto ou print: boleto, luz, água, fatura ou comprovante de pagamento. Eu monto suas contas do mês.</small></label>
+      <input id="ctFoto" type="file" accept="image/*" multiple hidden>
+      <button class="small-btn" id="ctMes" type="button" style="margin-bottom:10px">Ver minhas contas do mês</button>
       <div class="sugg" id="chips"></div>
-      <label class="upl wide" for="ctFoto" style="font-weight:600;margin-bottom:10px">Mandar foto ou print de uma conta (boleto, luz, água, fatura)</label>
-      <input id="ctFoto" type="file" accept="image/*" hidden>
       <div class="chat" id="chat" aria-live="polite"></div>
       <form id="askForm">
         <input id="askInput" placeholder="Pergunte sobre seu dinheiro…" autocomplete="off" aria-label="Sua pergunta">
@@ -2684,9 +2687,77 @@ async function contaPelaFoto(file,noChat){
     toast("Conta salva em Contas a pagar"); });
   if(noChat){ const w=el("div","msg ai"); w.append(f); $("chat").append(w); w.scrollIntoView({block:"nearest"}); } else st.after(f);
 }
-$("ctFoto").addEventListener("change",e=>{ const fl=e.target.files[0]; e.target.value=""; contaPelaFoto(fl,true); });
 $("ctFoto2").addEventListener("change",e=>{ const fl=e.target.files[0]; e.target.value=""; contaPelaFoto(fl,false); });
 
+// ---------- Aba IA: enviar comprovante ou conta e montar as contas do mês sozinho ----------
+const RE_PAGO=/comprovante|pagamento (?:realizado|efetuado|confirmado|aprovado|conclu[ií]do)|transfer[eê]ncia (?:realizada|efetuada|enviada|conclu[ií]da)|pix (?:enviado|realizado|efetuado|conclu[ií]do)|pago com sucesso|autentica[cç][aã]o|voc[eê] pagou|voc[eê] enviou|recibo/i;
+const RE_CONTA=/vencimento|vence em|total a pagar|valor a pagar|valor do documento|linha digit[aá]vel|c[oó]digo de barras|pague at[eé]|fatura do cart[aã]o|data limite/i;
+function fimDoMes(){ const d=new Date(now.getFullYear(),now.getMonth()+1,0); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+function contaPaga(v,desc){
+  // procura uma conta a pagar com o mesmo valor (ou nome parecido e valor perto)
+  const d=(desc||"").toLowerCase();
+  return S.bills.find(b=>Math.abs(b.v-v)<0.011)||S.bills.find(b=>d&&b.desc&&(d.includes(b.desc.toLowerCase())||b.desc.toLowerCase().includes(d))&&Math.abs(b.v-v)<=Math.max(1,b.v*0.02));
+}
+function msgComDesfazer(texto,desfazer){
+  const m=addMsg("ai",texto);
+  if(desfazer){ const b=el("button","small-btn","Desfazer"); b.type="button"; b.style.marginTop="8px"; b.style.display="block";
+    b.addEventListener("click",()=>{ desfazer(); commit(); b.remove(); m.append(el("div","note","Desfeito.")); mostrarContasDoMes(); }); m.append(b); }
+  return m;
+}
+async function processarArquivoIA(file){
+  const st=addMsg("ai","Lendo a imagem… (na primeira vez demora um pouco, precisa de internet)");
+  let T=""; try{ T=await ocrImagem(file,st); }catch{ st.textContent="Não consegui ler essa imagem. Confira a internet e tente de novo."; return; }
+  st.remove();
+  const ehPago=RE_PAGO.test(T), ehConta=RE_CONTA.test(T);
+  if(ehConta&&!ehPago){
+    const r=lerContaTexto(T);
+    if(!r.valor){ addMsg("ai","Parece uma conta, mas não achei o valor. Adicione em Início › Contas a pagar."); return; }
+    const data=r.venc||fimDoMes();
+    if(S.bills.some(b=>b.desc.toLowerCase()===r.desc.toLowerCase()&&Math.abs(b.v-r.valor)<0.01&&b.date===data)){ addMsg("ai",`${r.desc} de ${brl(r.valor)} já estava nas suas contas a pagar.`); return; }
+    const bill={id:uid(),desc:r.desc,v:r.valor,date:data,cat:guessCat(r.desc)}; S.bills.push(bill); commit();
+    msgComDesfazer(`Conta a pagar: ${r.desc}, ${brl(r.valor)}, ${quandoVence(data)}${r.venc?"":" (não achei o vencimento, coloquei o fim do mês: corrija em Contas a pagar)"}.`,()=>{ S.bills=S.bills.filter(x=>x!==bill); });
+    return;
+  }
+  const r=lerComprovanteTexto(T);
+  if(!r.valor){ addMsg("ai","Não achei o valor nessa imagem. Tente um print mais nítido, ou lance em Gastos."); return; }
+  const data=r.data||todayISO;
+  if(r.tipo==="entrada"){
+    if(S.tx.some(t=>t.v===r.valor&&t.date===data&&t.desc===r.desc)){ addMsg("ai","Esse comprovante já tinha sido lançado."); return; }
+    const acc=S.accounts[0]; const t={id:uid(),date:data,desc:r.desc||"Entrada",cat:"Outros",v:r.valor,acc:acc?acc.id:"",src:"comprovante"};
+    S.tx.unshift(t); applyTx(t); commit();
+    msgComDesfazer(`Entrada registrada: ${t.desc}, +${brl(r.valor)} em ${fmtD(data)}.`,()=>{ undoTx(t); S.tx=S.tx.filter(x=>x!==t); });
+    return;
+  }
+  if(S.tx.some(t=>t.v===-r.valor&&t.date===data&&(t.desc===r.desc||t.src==="comprovante"))){ addMsg("ai","Esse comprovante já tinha sido lançado."); return; }
+  const b=contaPaga(r.valor,r.desc), acc=S.accounts[0];
+  const t={id:uid(),date:data,desc:b?b.desc:(r.desc||"Pagamento"),cat:b?(b.cat||guessCat(b.desc)):guessCat(r.desc||""),v:-r.valor,acc:acc?acc.id:"",src:"comprovante",bill:!!b};
+  S.tx.unshift(t); applyTx(t); if(b) S.bills=S.bills.filter(x=>x!==b); commit();
+  msgComDesfazer(b?`Paguei ✓ ${b.desc}: ${brl(r.valor)} em ${fmtD(data)}. Tirei das contas a pagar.`:`Gasto lançado: ${t.desc}, ${brl(r.valor)} em ${fmtD(data)} (${t.cat}).`,
+    ()=>{ undoTx(t); S.tx=S.tx.filter(x=>x!==t); if(b) S.bills.push(b); });
+}
+function textoContasDoMes(){
+  const mes=todayISO.slice(0,7), fim=fimDoMes();
+  const aPagar=[...S.bills.filter(b=>b.date<=fim).map(b=>({d:b.date,n:b.desc,v:b.v})),...S.cards.filter(c=>c.fatura>0&&nextDue(c.day)<=fim).map(c=>({d:nextDue(c.day),n:"Fatura "+c.name,v:c.fatura}))].sort((a,b)=>a.d.localeCompare(b.d));
+  const pagas=S.tx.filter(t=>t.date.slice(0,7)===mes&&t.v<0&&t.bill);
+  const totA=aPagar.reduce((a,x)=>a+x.v,0), totP=-pagas.reduce((a,t)=>a+t.v,0);
+  const saldo=S.accounts.reduce((a,c)=>a+(+c.balance||0),0);
+  let s=`📅 Suas contas de ${mesNome}\n`;
+  if(!aPagar.length&&!pagas.length) return s+"Ainda não tenho contas suas. Envie a foto ou o print de cada conta (boleto, luz, água, fatura) que eu monto tudo.";
+  if(aPagar.length) s+="A pagar:\n"+aPagar.map(x=>`• ${fmtD(x.d)} ${x.n}: ${brl(x.v)} (${(n=>n<0?"atrasada":n===0?"HOJE":n===1?"amanhã":"em "+n+" dias")(daysUntil(x.d))})`).join("\n")+"\n";
+  if(pagas.length) s+=`Já pagas este mês: ${pagas.length} (${brl(totP)})\n`;
+  s+=`Falta pagar: ${brl(totA)}`;
+  if(S.accounts.length){ const sobra=saldo-totA; const dias=Math.max(1,new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate()+1);
+    s+=`\nSaldo nas contas: ${brl(saldo)}.\n`+(sobra>=0?`Depois de pagar tudo, sobram ${brl(sobra)}: dá para gastar até ${brl(sobra*0.9/dias)} por dia e guardar ${brl(sobra*0.1)}.`:`Faltam ${brl(-sobra)}. Pague primeiro luz, água e cartão, e negocie o resto antes de vencer.`); }
+  else s+="\nCadastre o saldo da sua conta (Início › Contas) para eu dizer quanto sobra.";
+  return s;
+}
+function mostrarContasDoMes(){ addMsg("ai",textoContasDoMes()); }
+$("ctFoto").addEventListener("change",async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return;
+  addMsg("me",fs.length===1?"📎 Comprovante enviado":`📎 ${fs.length} comprovantes enviados`);
+  for(const f of fs) await processarArquivoIA(f);
+  mostrarContasDoMes(); });
+
+$("ctMes").addEventListener("click",()=>{ addMsg("me","Minhas contas do mês"); mostrarContasDoMes(); });
 // ---------- Respostas sem IA (celular): usa os números do próprio app ----------
 function respostaLocal(q){
   const ql=q.toLowerCase(), saldo=S.accounts.reduce((a,c)=>a+(+c.balance||0),0), mt=monthTx();
