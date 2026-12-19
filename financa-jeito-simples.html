@@ -2697,13 +2697,19 @@ $("impFile").addEventListener("change",async e=>{
 
 $("notifAbrir").addEventListener("click",async()=>{ const LN=capPlugin("LocalNotifications"); let ok=false; try{ if(LN){ const p=await LN.requestPermissions(); ok=p.display==="granted"; } }catch{} if(!ok){ const L=LEITOR(); try{ await L.abrirNotificacoesDoApp(); }catch{} } setTimeout(renderNotifStatus,600); });
 // ---------- Zerar tudo ----------
+// Deixa o app como na primeira vez que a pessoa abre: apaga tudo, tira os avisos marcados e volta para as boas-vindas.
 let zerarArmado=false;
-$("zerarBtn").addEventListener("click",()=>{
-  if(!zerarArmado){ zerarArmado=true; $("zerarBtn").textContent="Toque de novo: apaga contas, cartões, gastos, metas e valores"; setTimeout(()=>{ zerarArmado=false; $("zerarBtn").textContent="Zerar tudo e começar do zero"; },5000); return; }
-  zerarArmado=false; $("zerarBtn").textContent="Zerar tudo e começar do zero";
-  const manter={name:S.name, notifyOn:S.notifyOn, askedNotif:S.askedNotif, autoNotif:S.autoNotif, notifSeen:S.notifSeen};
-  S=Object.assign(emptyState(),manter); S.monthLimit=0; S.notified={}; S.autoLog=[];
-  commit(); showTab("inicio"); window.scrollTo(0,0); toast("Tudo zerado. Agora é só cadastrar suas contas do mês.");
+const TXT_ZERAR="Zerar tudo e começar do zero";
+$("zerarBtn").addEventListener("click",async()=>{
+  const b=$("zerarBtn");
+  if(!zerarArmado){ zerarArmado=true; b.textContent="Toque de novo para apagar TUDO. Não dá para desfazer."; setTimeout(()=>{ zerarArmado=false; b.textContent=TXT_ZERAR; },6000); return; }
+  zerarArmado=false; b.textContent=TXT_ZERAR; clearTimeout(billSchedT);
+  try{ const LN=capPlugin("LocalNotifications"); if(LN){ const l=((await LN.getPending()).notifications||[]).map(n=>({id:n.id})); if(l.length) await LN.cancel({notifications:l}); } }catch{}
+  try{ const L=LEITOR(); if(L){ await L.pegarPendentes(); await L.definirResumo({limite:0,gasto:0,mes:ym,avisados:"",ligado:true}); } }catch{}
+  if(srv||docRef){ S=emptyState(); commit(); clearTimeout(billSchedT); showTab("inicio"); startOnboarding(""); window.scrollTo(0,0); return; }
+  S=null; persist=()=>{}; // nada pode gravar de novo os dados antigos
+  try{ Object.keys(localStorage).filter(k=>k.startsWith("fjs-")).forEach(k=>localStorage.removeItem(k)); }catch{}
+  location.reload();
 });
 
 // ---------- Conta pela foto (boleto, luz, água, fatura) ----------
