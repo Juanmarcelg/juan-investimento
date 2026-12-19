@@ -51,7 +51,12 @@ jobs:
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"${GITHUB_RUN_NUMBER}\"/" app/build.gradle
           grep -E "versionCode|versionName" app/build.gradle
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          # O Maven às vezes recusa por excesso de pedidos (429): espera e tenta de novo
+          for i in 1 2 3 4; do
+            ./gradlew assembleDebug --no-daemon && exit 0
+            [ "$i" = 4 ] || sleep $((i * 45))
+          done
+          exit 1
 
       - name: Renomear APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk financa-jeito-simples.apk
