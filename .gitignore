@@ -7,3 +7,6 @@ android/
 assets/
 .claude/settings.local.json
 contas-*.json
+
+# chave que assina o app: nunca enviar
+chave-do-app/
