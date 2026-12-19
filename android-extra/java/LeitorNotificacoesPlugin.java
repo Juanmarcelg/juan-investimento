@@ -4,6 +4,8 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.PowerManager;
 import android.provider.Settings;
 
 import com.getcapacitor.JSArray;
@@ -66,6 +68,28 @@ public class LeitorNotificacoesPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("permitidas", androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
         call.resolve(r);
+    }
+
+    /** Diz se o Android deixa o app funcionar em segundo plano sem economia de bateria. */
+    @PluginMethod
+    public void bateriaLivre(PluginCall call) {
+        PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+        JSObject r = new JSObject();
+        r.put("livre", pm == null || pm.isIgnoringBatteryOptimizations(getContext().getPackageName()));
+        call.resolve(r);
+    }
+
+    /** Abre a pergunta do próprio Android; quem decide é a pessoa. */
+    @PluginMethod
+    public void liberarBateria(PluginCall call) {
+        try {
+            Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getContext().getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Não consegui abrir a tela de bateria.");
+        }
     }
 
     /** O app manda o limite e o gasto do mês para o aviso funcionar com o app fechado. */

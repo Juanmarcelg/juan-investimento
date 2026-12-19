@@ -1083,6 +1083,7 @@ nav.bottom button[aria-selected="true"] .nicon{background:var(--accent-soft)}
       <label class="tog"><span><b>Avisos no celular</b><small>Notificação quando chegar a 50%, 80% e 100% do limite do mês, e um dia antes de cada conta vencer.</small></span><input type="checkbox" id="notifOn"><i></i></label>
       <div class="notif-st" id="notifStatus" hidden><span id="notifStatusTxt"></span><button class="small-btn" id="notifAbrir" type="button">Permitir notificações</button></div>
       <button class="small-btn" id="notifTeste" type="button" style="margin-top:8px">Testar notificação agora</button>
+      <div class="notif-st bad" id="notifBatBox" hidden><span>O Android pode segurar os avisos com o app fechado.</span><button class="small-btn" id="notifBateria" type="button">Liberar avisos</button></div>
       <p class="note" id="notifTesteMsg" aria-live="polite"></p>
       <div class="seg" role="radiogroup" aria-label="Tema do app" style="grid-column:auto">
         <label><input type="radio" name="themePick" value="auto"> Automático</label>
@@ -2086,8 +2087,15 @@ const CAP={}; function capPlugin(n){ try{ const C=window.Capacitor; if(!C||!C.is
 async function askNotifPermission(){ if(S.notifyOn===false) return false; const LN=capPlugin("LocalNotifications");
   try{ if(LN){ let p=await LN.checkPermissions(); if(p.display!=="granted") p=await LN.requestPermissions(); return p.display==="granted"; }
     if("Notification" in window){ if(Notification.permission==="default") await Notification.requestPermission(); return Notification.permission==="granted"; } }catch{} return false; }
+// Marca avisos sem nunca abrir a tela "Alarmes e lembretes" do Android (ela segurava o agendamento até voltar ao app).
+let canalPronto=false;
+async function marcarAvisos(LN,lista){
+  if(!canalPronto){ try{ await LN.createChannel({id:"contas",name:"Contas e lembretes",description:"Vencimentos, contas pagas e lembretes",importance:4,visibility:0,vibration:true}); canalPronto=true; }catch{} }
+  let exato=false; try{ exato=(await LN.checkExactNotificationSetting()).exact_alarm==="granted"; }catch{}
+  return LN.schedule({notifications:lista.map(n=>({...n,...(canalPronto?{channelId:"contas"}:{}),largeBody:n.body,isExactNotification:!!n.schedule&&exato}))});
+}
 async function notifyNow(title,body){ if(S.notifyOn===false) return; const LN=capPlugin("LocalNotifications");
-  try{ if(LN){ await LN.schedule({notifications:[{id:Math.floor(Math.random()*1e9)+1,title,body,schedule:{at:new Date(Date.now()+800)}}]}); return; }
+  try{ if(LN){ await marcarAvisos(LN,[{id:Math.floor(Math.random()*8e5)+1,title,body}]); return; }
     if("Notification" in window&&Notification.permission==="granted") new Notification(title,{body,icon:"icones/icone-192.png"}); }catch{} }
 function checkMonthAlerts(){ const L=+S.monthLimit||0; if(!L) return; const sp=monthSpent(), p=sp/L*100; S.notified=S.notified||{}; const done=S.notified[ym]||[]; let changed=false;
   for(const lvl of [50,80,100]){ if(p>=lvl&&!done.includes(lvl)){ done.push(lvl); changed=true;
@@ -2098,7 +2106,7 @@ function scheduleBillReminders(){ clearTimeout(billSchedT); billSchedT=setTimeou
   try{ // apaga os avisos antigos, mesmo os marcados antes de fechar o app: conta paga não avisa mais
     const velhos=((await LN.getPending()).notifications||[]).filter(n=>n.id>=900000&&n.id<990000); if(velhos.length) await LN.cancel({notifications:velhos.map(n=>({id:n.id}))});
     if(S.notifyOn===false) return; const p=await LN.checkPermissions(); if(p.display!=="granted") return;
-    const notifs=montarAvisos(new Date()); if(notifs.length) await LN.schedule({notifications:notifs}); }catch(e){ console.error("avisos",e); } },800); }
+    const notifs=montarAvisos(new Date()); if(notifs.length) await marcarAvisos(LN,notifs); }catch(e){ console.error("avisos",e); } },800); }
 function montarAvisos(agora){
   const list=[...S.bills.map(b=>({t:b.desc,v:b.v,d:b.date})),...S.cards.filter(c=>c.fatura>0).map(c=>({t:"Fatura "+c.name,v:c.fatura,d:nextDue(c.day)}))].sort((a,b)=>a.d.localeCompare(b.d));
   const notifs=[], marcar=(id,at,title,body)=>{ if(at>agora) notifs.push({id,title,body,schedule:{at,allowWhileIdle:true}}); };
@@ -2398,7 +2406,8 @@ let notifPedidoSessao=false;
 async function renderNotifStatus(){ const st=$("notifStatus"); if(!st) return; const L=LEITOR(); if(!L){ st.hidden=true; return; }
   let ok=false; try{ ok=!!(await L.notificacoesPermitidas()).permitidas; }catch{}
   st.hidden=false; $("notifStatusTxt").textContent=ok?"Notificações do celular: permitidas.":"Notificações do celular: BLOQUEADAS. Toque no botão e ligue \"Permitir notificações\".";
-  st.classList.toggle("bad",!ok); $("notifAbrir").textContent=ok?"Ver configurações":"Permitir notificações"; }
+  st.classList.toggle("bad",!ok); $("notifAbrir").textContent=ok?"Ver configurações":"Permitir notificações";
+  try{ $("notifBatBox").hidden=!!(await L.bateriaLivre()).livre; }catch{ $("notifBatBox").hidden=true; } }
 async function leitorInit(){ const L=LEITOR(); renderAuto();
   if(!L){ $("autoStatus").textContent="Funciona só no app de Android (APK). Aqui você pode testar como o app entende os avisos."; $("autoAtivar").hidden=true; return; }
   try{ const r=await L.ativo(); const on=!!(r&&r.ativo);
@@ -2948,11 +2957,20 @@ async function conferirVersao(){ if(!APP_VERSAO) return; $("verTxt").textContent
   try{ const r=await (await fetch("https://api.github.com/repos/Juanmarcelg/juan-investimento/releases/latest")).json(); const n=+String(r.tag_name||"").replace("apk-",""); if(n>APP_VERSAO&&r.assets&&r.assets[0]){ $("verLink").href=r.assets[0].browser_download_url; $("verLink").textContent=`Baixar a versão ${n}`; $("verBox").hidden=false; } }catch{} }
 conferirVersao();
 function resumoContas(){ const fim=fimDoMes(), l=S.bills.filter(b=>b.date<=fim); return l.length?`${l.length===1?"Falta 1 conta":"Faltam "+l.length+" contas"} (${brl(l.reduce((a,b)=>a+b.v,0))}): ${l.slice(0,4).map(b=>b.desc).join(", ")}.`:S.tx.some(t=>t.bill&&t.date.slice(0,7)===ym)?"Todas as contas deste mês estão pagas ✓":"Nenhuma conta a pagar cadastrada neste mês."; }
+async function diagnosticoAvisos(LN){ const r=[]; const t=async(n,fn)=>{ let v; try{ v=await fn(); }catch{ v="?"; } r.push(n+": "+v); };
+  await t("permissão",async()=>(await LN.checkPermissions()).display==="granted"?"sim":"não");
+  await t("horário exato",async()=>(await LN.checkExactNotificationSetting()).exact_alarm==="granted"?"sim":"não");
+  await t("segundo plano",async()=>(await LEITOR().bateriaLivre()).livre?"livre":"limitado");
+  await t("canal",async()=>{ const c=((await LN.listChannels()).channels||[]).find(x=>x.id==="contas"); return c?(c.importance>0?"ligado":"desligado"):"não existe"; });
+  await t("avisos marcados",async()=>(await LN.getPending()).notifications.length);
+  return "("+r.join(" · ")+" · versão "+APP_VERSAO+")"; }
+$("notifBateria").addEventListener("click",async()=>{ try{ await LEITOR().liberarBateria(); }catch{ $("notifTesteMsg").textContent="Não consegui abrir essa tela. No celular: Configurações › Aplicativos › Finança Jeito Simples › Bateria › Sem restrições."; } });
 $("notifTeste").addEventListener("click",async()=>{ const m=$("notifTesteMsg"), LN=capPlugin("LocalNotifications"); if(!LN){ m.textContent="O teste só funciona no app instalado no celular."; return; }
   try{ if(S.notifyOn===false){ m.textContent="Os avisos estão desligados. Ligue \"Avisos no celular\" aqui em cima."; return; }
     if(!await askNotifPermission()){ m.textContent="O Android está bloqueando. Toque em \"Permitir notificações\"."; return; }
-    await LN.schedule({notifications:[{id:999999,title:"Teste do Finança Jeito Simples",body:resumoContas(),schedule:{at:new Date(Date.now()+10000),allowWhileIdle:true}}]});
-    const p=await LN.getPending(); m.textContent=`Feche o app agora: o aviso chega em alguns segundos. Avisos marcados: ${p.notifications.length}.`; scheduleBillReminders(); }
+    await marcarAvisos(LN,[{id:999998,title:"Teste 1: chegou na hora ✓",body:resumoContas()}]);
+    await marcarAvisos(LN,[{id:999999,title:"Teste 2: chegou com o app fechado ✓",body:"Os avisos das suas contas vão chegar assim.",schedule:{at:new Date(Date.now()+30000),allowWhileIdle:true}}]);
+    m.textContent="O teste 1 tem que aparecer agora, no alto da tela. Depois feche o app: o teste 2 chega em uns 30 segundos."; m.textContent+=" "+await diagnosticoAvisos(LN); scheduleBillReminders(); renderNotifStatus(); }
   catch(e){ m.textContent="Erro: "+String(e&&e.message||e).slice(0,150)+". Mande um print para mim."; } });
 
 // ---------- Chat com IA ----------

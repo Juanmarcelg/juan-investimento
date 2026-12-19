@@ -29,7 +29,7 @@ if (!xml.includes("LeitorNotificacoesService")) {
 }
 // Permissões para mandar notificações (Android 13+) e refazer os avisos depois de reiniciar o celular
 xml = fs.readFileSync(manifest, "utf8");
-for (const perm of ["android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.WAKE_LOCK"]) {
+for (const perm of ["android.permission.POST_NOTIFICATIONS", "android.permission.RECEIVE_BOOT_COMPLETED", "android.permission.WAKE_LOCK", "android.permission.USE_EXACT_ALARM", "android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"]) {
   if (!xml.includes('"' + perm + '"')) xml = xml.replace(/<application/, '<uses-permission android:name="' + perm + '" />\n    <application');
 }
 fs.writeFileSync(manifest, xml);
